@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 from typer.testing import CliRunner
 from yt_dlp.utils import DownloadError
 
-from bytx import cli, fetch, store
+from bytx import cli, fetch, rag, store
 
 runner = CliRunner()
 
@@ -151,6 +153,24 @@ def test_show_prints_the_language_in_brackets(config_path, tmp_path):
     result = runner.invoke(cli.app, ["show", "en1", "--config", config_path])
     assert result.exit_code == 0, result.output
     assert "[en]" in result.output  # not swallowed as Rich markup
+
+
+def test_bracketed_titles_and_text_are_not_eaten_by_rich_markup(config_path, tmp_path, monkeypatch):
+    conn = db(tmp_path)
+    store.upsert_video(conn, store.Video(id="v1", url="u", title="[live] soup", language="en", status="indexed"))
+    store.replace_segments(conn, "v1", [store.Segment(idx=0, start_s=0, end_s=5, text="[music] hello")])
+    conn.close()
+    hit = rag.SemanticHit("v1", "soup in ten minutes", None, 83.0, 90.0, "hello", 0.9)
+    monkeypatch.setattr(cli, "_ollama_client", lambda cfg: contextlib.nullcontext())
+    monkeypatch.setattr(rag, "ask", lambda *a, **k: ("Boil it [soup in ten minutes @ 01:23]", [hit]))
+
+    show = runner.invoke(cli.app, ["show", "v1", "--config", config_path]).output
+    search = runner.invoke(cli.app, ["search", "hello", "--config", config_path]).output
+    ask = runner.invoke(cli.app, ["ask", "how?", "--config", config_path]).output
+
+    assert "[live] soup" in show and "[music] hello" in show
+    assert "[live] soup" in search
+    assert ask.count("[soup in ten minutes @ 01:23]") == 2  # in the answer and in the sources
 
 
 # --- config errors keep their bracketed text -------------------------------------------
