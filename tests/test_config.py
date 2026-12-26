@@ -199,6 +199,40 @@ def test_per_model_clip_seconds_are_parsed(tmp_path):
     assert cfg.asr.models["bn-model"].max_clip_seconds is None
 
 
+def test_per_model_retry_settings_are_optional_and_deep_merged(tmp_path):
+    default = shipped(tmp_path)
+    assert default.asr.models["tugstugi-medium-bn"].temperature == (0.0, 0.2)
+    assert default.asr.models["large-v3-turbo"].compression_ratio_threshold is None
+    cfg = write_config(tmp_path, '[asr.models.tugstugi-medium-bn]\ntemperature = 0.0\ncompression_ratio_threshold = 3.0\n')
+    assert cfg.asr.models["tugstugi-medium-bn"].temperature == 0.0
+    assert cfg.asr.models["tugstugi-medium-bn"].compression_ratio_threshold == 3.0
+    assert cfg.asr.models["tugstugi-medium-bn"].source == default.asr.models["tugstugi-medium-bn"].source
+    assert cfg.asr.models["large-v3-turbo"] == default.asr.models["large-v3-turbo"]
+
+
+def test_shipped_retry_profile_only_changes_the_bangla_model(tmp_path):
+    cfg = shipped(tmp_path)
+    assert cfg.asr.models["tugstugi-medium-bn"].temperature == (0.0, 0.2)
+    assert cfg.asr.models["tugstugi-medium-bn"].compression_ratio_threshold is None
+    assert cfg.asr.models["large-v3-turbo"].temperature is None
+    assert cfg.asr.models["large-v3-turbo"].compression_ratio_threshold is None
+
+
+def test_per_model_temperature_schedule_is_parsed(tmp_path):
+    cfg = write_config(tmp_path, '[asr.models.tugstugi-medium-bn]\ntemperature = [0.0, 0.2]\n')
+    assert cfg.asr.models["tugstugi-medium-bn"].temperature == (0.0, 0.2)
+
+
+@pytest.mark.parametrize("name,value", [
+    ("temperature", '"0.0"'), ("temperature", 'true'), ("temperature", '1.1'),
+    ("compression_ratio_threshold", '0.0'), ("compression_ratio_threshold", '"3.0"'),
+    ("temperature", '[]'), ("temperature", '[0.0, true]'), ("temperature", '[0.0, 1.1]'),
+])
+def test_invalid_retry_settings_are_rejected(tmp_path, name, value):
+    with pytest.raises(ValueError, match=name):
+        write_config(tmp_path, f"[asr.models.tugstugi-medium-bn]\n{name} = {value}\n")
+
+
 # --- asr.default_language ------------------------------------------------------------
 
 def test_default_language_is_bangla_when_unset(tmp_path):

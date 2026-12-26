@@ -429,6 +429,11 @@ class Transcriber:
         log-probability, and the highest no-speech probability, of the model's
         segments for it."""
         assert self._model is not None
+        retry_options = {}
+        if self.model_cfg.temperature is not None:
+            retry_options["temperature"] = self.model_cfg.temperature
+        if self.model_cfg.compression_ratio_threshold is not None:
+            retry_options["compression_ratio_threshold"] = self.model_cfg.compression_ratio_threshold
         segments_iter, _info = self._model.transcribe(
             clip,
             language=language,
@@ -439,6 +444,7 @@ class Transcriber:
             repetition_penalty=self.asr_cfg.repetition_penalty,
             no_repeat_ngram_size=self.asr_cfg.no_repeat_ngram_size,
             initial_prompt=self._initial_prompt(language),
+            **retry_options,
         )
         segs = list(segments_iter)
         text = collapse_repeated_ngrams(" ".join(seg.text.strip() for seg in segs).strip())

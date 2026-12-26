@@ -7,6 +7,7 @@ imported early, before any heavy ML libraries.
 
 from __future__ import annotations
 
+import math
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -30,6 +31,9 @@ class AsrModelConfig:
     # Overrides asr.max_clip_seconds for this model (its language's token
     # density decides how long a clip can be before Whisper's 224-token cap).
     max_clip_seconds: float | None = None
+    # Optional per-model retry experiments. None preserves faster-whisper's defaults.
+    temperature: float | tuple[float, ...] | None = None
+    compression_ratio_threshold: float | None = None
 
     @property
     def multilingual(self) -> bool:
@@ -193,6 +197,30 @@ def _model_source(root: Path, raw: str) -> str:
     return str(folder) if folder.is_dir() else raw
 
 
+def _retry_setting(
+    key: str, name: str, value: object, *, minimum: float, maximum: float | None = None
+) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"[asr.models.{key}] {name} must be a finite number")
+    if value < minimum or (maximum is not None and value > maximum):
+        bound = f" between {minimum} and {maximum}" if maximum is not None else f" at least {minimum}"
+        raise ValueError(f"[asr.models.{key}] {name} must be{bound}")
+    return float(value)
+
+
+def _temperature_setting(key: str, value: object) -> float | tuple[float, ...] | None:
+    if isinstance(value, list):
+        if not value:
+            raise ValueError(f"[asr.models.{key}] temperature must not be an empty list")
+        return tuple(
+            _retry_setting(key, "temperature", item, minimum=0.0, maximum=1.0)
+            for item in value
+        )
+    return _retry_setting(key, "temperature", value, minimum=0.0, maximum=1.0)
+
+
 def _merge(base: dict, over: dict) -> dict:
     """`over` on top of `base`: tables merge key by key, any other value replaces."""
     merged = dict(base)
@@ -252,6 +280,10 @@ def load_config(path: str | Path | None = None) -> Config:
             language=m.get("language", langs.BANGLA),
             already_ct2=m.get("already_ct2", False),
             max_clip_seconds=m.get("max_clip_seconds"),
+            temperature=_temperature_setting(key, m.get("temperature")),
+            compression_ratio_threshold=_retry_setting(
+                key, "compression_ratio_threshold", m.get("compression_ratio_threshold"), minimum=0.01
+            ),
         )
         for key, m in models_raw.items()
     }

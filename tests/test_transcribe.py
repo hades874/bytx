@@ -60,6 +60,7 @@ class _FakeWhisperModel:
     languages: list[str | None] = []
     # initial_prompt passed to each real decode.
     prompts: list[str | None] = []
+    retry_options: list[dict] = []
     # (avg_logprob, no_speech_prob) reported for each decoded clip.
     confidence = (-0.3, 0.02)
 
@@ -103,6 +104,9 @@ class _FakeWhisperModel:
         _FakeWhisperModel.clip_lengths.append(len(audio))
         _FakeWhisperModel.languages.append(language)
         _FakeWhisperModel.prompts.append(kwargs.get("initial_prompt"))
+        _FakeWhisperModel.retry_options.append({
+            key: kwargs[key] for key in ("temperature", "compression_ratio_threshold") if key in kwargs
+        })
         return iter([Seg(0.0, len(audio) / SR, _FakeWhisperModel.respond(audio))]), info
 
 
@@ -115,6 +119,7 @@ def _patch_whisper_model(monkeypatch, tmp_path):
     _FakeWhisperModel.clip_lengths = []
     _FakeWhisperModel.languages = []
     _FakeWhisperModel.prompts = []
+    _FakeWhisperModel.retry_options = []
     _FakeWhisperModel.confidence = (-0.3, 0.02)
     monkeypatch.setattr(transcribe, "WhisperModel", _FakeWhisperModel)
     monkeypatch.setattr(transcribe, "ensure_cuda_dll_paths", lambda: [])
@@ -123,11 +128,13 @@ def _patch_whisper_model(monkeypatch, tmp_path):
 
 
 def make_transcriber(tmp_path, device="auto", compute_type="float16", vad_filter=False,
-                     max_clip_seconds=12.0, language="bn", model_max_clip_seconds=None,
-                     glossary=None, initial_prompt="", prompt_languages=("en",)):
+                      max_clip_seconds=12.0, language="bn", model_max_clip_seconds=None,
+                      glossary=None, initial_prompt="", prompt_languages=("en",),
+                      temperature=None, compression_ratio_threshold=None):
     """`language` pins the model to a language; "" makes it multilingual."""
     model_cfg = AsrModelConfig(
-        key="m", source="org/m", language=language, max_clip_seconds=model_max_clip_seconds
+        key="m", source="org/m", language=language, max_clip_seconds=model_max_clip_seconds,
+        temperature=temperature, compression_ratio_threshold=compression_ratio_threshold,
     )
     asr_cfg = AsrConfig(
         model="m", device=device, compute_type=compute_type, beam_size=1,
@@ -300,6 +307,32 @@ def test_no_prompt_without_glossary_or_initial_prompt(tmp_path, monkeypatch):
     _patch_audio(monkeypatch, _silence(5))
     make_transcriber(tmp_path, language="").transcribe(Path("x.wav"), "en")
     assert _FakeWhisperModel.prompts == [None]
+
+
+def test_bangla_retry_options_reach_decoder_without_changing_english(tmp_path, monkeypatch):
+    _patch_audio(monkeypatch, _silence(5))
+    make_transcriber(tmp_path, temperature=0.0).transcribe(Path("x.wav"))
+    make_transcriber(tmp_path, temperature=(0.0, 0.2)).transcribe(Path("x.wav"))
+    make_transcriber(tmp_path, compression_ratio_threshold=3.0).transcribe(Path("x.wav"))
+    english = make_transcriber(tmp_path, language="")
+    english.transcribe(Path("x.wav"), "en")
+    assert _FakeWhisperModel.retry_options == [
+        {"temperature": 0.0},
+        {"temperature": (0.0, 0.2)},
+        {"compression_ratio_threshold": 3.0},
+        {},  # unchanged faster-whisper defaults
+    ]
+
+
+def test_shipped_retry_profile_reaches_bangla_decoder_only(tmp_path, monkeypatch):
+    _patch_audio(monkeypatch, _silence(5), vad_chunks=[{"start": 0, "end": 5 * SR}])
+    (tmp_path / "config.toml").write_text("", encoding="utf-8")
+    cfg = load_config(tmp_path / "config.toml")
+    bangla = cfg.asr.model_for_language("bn")
+    english = cfg.asr.model_for_language("en")
+    transcribe.Transcriber(tmp_path, bangla, cfg.asr).transcribe(Path("x.wav"), "bn")
+    transcribe.Transcriber(tmp_path, english, cfg.asr).transcribe(Path("x.wav"), "en")
+    assert _FakeWhisperModel.retry_options == [{"temperature": (0.0, 0.2)}, {}]
 
 
 def test_transcribe_no_speech_gives_no_segments(tmp_path, monkeypatch):
