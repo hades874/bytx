@@ -50,7 +50,7 @@ function Test-Installed($Version) {
     $list = & "$bin\uv.exe" tool list; $list
     Assert ("$list" -match "bytx-transcribe v$([regex]::Escape($Version))") "version is $Version"
     & $bytx --help | Out-Null; Assert ($LASTEXITCODE -eq 0) 'bytx --help'
-    & $bytx doctor; Assert ($LASTEXITCODE -eq 0) 'bytx doctor (both models present and loadable)'
+    cmd /c "`"$bytx`" doctor 2>&1"; Assert ($LASTEXITCODE -eq 0) 'bytx doctor (both models present and loadable)'
     Test-Shortcuts
 }
 
