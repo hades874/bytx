@@ -26,12 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        case: [e2e, failures, gpu, ollama, user-ascii, user-bangla, ui]
+        os: [windows-latest]
         include:
-          - { case: ui, os: windows-latest }
-          - { case: ollama, os: windows-latest }
-          - { case: user-ascii, os: windows-11-arm }
-          - { case: e2e, os: windows-11-arm }
-          - { case: user-bangla, os: windows-latest }
+          - { case: arm, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

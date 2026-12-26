@@ -130,6 +130,14 @@ switch ($Case) {
         Get-Content "$logs\as-user.txt" -Encoding UTF8
         Assert ($p.ExitCode -eq 0) "everything works for a user called $name"
     }
+    'arm' {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $p = Start-Process C:\t\bytx-setup.exe '/LANG=bn' -PassThru; Start-Sleep 12
+        $bmp = New-Object Drawing.Bitmap 1024, 768; [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$logs\arm.png")
+        Get-Process *setup* | Stop-Process -Force
+        Assert ((Invoke-Setup arm "/PACKAGE=$v0") -ne 0) 'refused on Arm'
+        Assert (-not (Test-Path "$bin\uv.exe")) 'nothing was installed'
+    }
     'as-user' {
         "user $env:USERNAME, profile $env:USERPROFILE, temp $env:TEMP"
         $mode = "$(Get-Content C:\t\mode.txt)"
@@ -171,11 +179,18 @@ switch ($Case) {
         Push-Button 'বাতিল'; Start-Sleep 2; Save-Screen 3-cancel; Push-Button 'No'; Start-Sleep 1
         Push-Button 'ইনস্টল করুন'; Wait-Log 'was not installed'; Start-Sleep 4; Save-Screen 4-failed
         Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "failed setup, exit $($p.ExitCode)"; Assert ($p.ExitCode -ne 0) 'a failed setup never reports success'
+        # The user closes the black window halfway.
+        $w = Add-Type -PassThru -Name C -Namespace T -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+        $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
+        Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'; Start-Sleep 5
+        $h = $w::FindWindow('CASCADIA_HOSTING_WINDOW_CLASS', 'Administrator: Windows PowerShell'); "black window $h"; Assert ($h -ne 0) 'found the black window'
+        [void]$w::PostMessage($h, 0x10, 0, 0); Start-Sleep 5; Save-Screen 4b-closed
+        Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 7) 'closing the black window is reported as a failure'
         # Success.
         Remove-Item "$env:TEMP\bytx-install.log"
         $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
         Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'
-        Start-Sleep 25; Save-Screen 5-working; $w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);'; $h = $w::FindWindow('TWizardForm', 'bytx ইনস্টল'); "wizard window $h"; [void]$w::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 3); Start-Sleep 2; Save-Screen 6-working
+        Start-Sleep 25; Save-Screen 5-working; $w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);'; $bmp = New-Object Drawing.Bitmap 620, 480; $g = [Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc(); [void]$w::PrintWindow($w::FindWindow('TWizardForm', 'bytx ইনস্টল'), $dc, 2); $g.ReleaseHdc($dc); $bmp.Save("$logs\working-page.png"); Save-Screen 6-working
         Wait-Log 'bytx is installed'; Start-Sleep 5; Save-Screen 7-finished
         Push-Button 'শেষ করুন'; Start-Sleep 3; Save-Screen 8-opened; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 0) 'exits 0'
         # English.
