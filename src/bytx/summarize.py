@@ -13,7 +13,10 @@ from .llm import OllamaClient
 
 
 def _language_instruction(language: str) -> str:
-    return f"Write your response in {langs.display_name(language)}."
+    return (
+        f"Write your response in {langs.display_name(language)}. Give only the summary itself: "
+        "no introduction before it, and no question or offer after it."
+    )
 
 
 def summary_language(cfg: Config, video: store.Video) -> str:
