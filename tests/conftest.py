@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+# An empty model cache (huggingface_hub reads this once, on import): with the real one, a test on
+# the default settings would load the real models onto the GPU.
+os.environ["HF_HUB_CACHE"] = str(Path(__file__).parent / "no-models-here")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
