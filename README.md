@@ -45,7 +45,8 @@ and run `uv tool install --editable ".[gpu]"` from that checkout (or omit `[gpu]
 for CPU). The PyPI commands below are for the upcoming release, not a verified
 install from PyPI today. Fresh-machine walkthroughs are still pending.
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/); open a
+new terminal after installing it, so that the `uv` command is found. It
 fetches Python 3.12 for you if you don't have it. Nothing else: yt-dlp brings
 the JavaScript runtime YouTube needs (Deno), and audio is decoded without
 ffmpeg.
