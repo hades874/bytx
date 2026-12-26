@@ -1,4 +1,4 @@
-﻿param([string]$Case, [string]$Extra)
+﻿param([string]$Case)
 $ErrorActionPreference = 'Stop'
 $logs = 'C:\t\logs'; New-Item -ItemType Directory -Force $logs | Out-Null
 $v0 = (Get-Item C:\t\bytx_transcribe-0.1.0-*.whl).FullName
@@ -137,7 +137,7 @@ switch ($Case) {
             powershell -NoProfile -ExecutionPolicy Bypass -File C:\t\install.ps1 -NoPause -Package $v0
             Assert ($LASTEXITCODE -eq 0) 'install.ps1 on its own exits 0'
         } else {
-            $extra = @("/PACKAGE=$v0"); if ($mode -like '*noguard*') { $extra += '/NOREDIRECTIONGUARD' }
+            $extra = @("/PACKAGE=$v0");
             Assert ((Invoke-Setup $mode $extra) -eq 0) "setup $extra exits 0"
         }
         Test-Installed 0.1.0
@@ -175,7 +175,7 @@ switch ($Case) {
         Remove-Item "$env:TEMP\bytx-install.log"
         $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
         Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'
-        Start-Sleep 25; Save-Screen 5-working; Start-Sleep 15; Save-Screen 6-working
+        Start-Sleep 25; Save-Screen 5-working; [void](New-Object -ComObject WScript.Shell).AppActivate('bytx ইনস্টল'); Start-Sleep 2; Save-Screen 6-working
         Wait-Log 'bytx is installed'; Start-Sleep 5; Save-Screen 7-finished
         Push-Button 'শেষ করুন'; Start-Sleep 3; Save-Screen 8-opened; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 0) 'exits 0'
         # English.
