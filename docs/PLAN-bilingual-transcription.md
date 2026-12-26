@@ -1,7 +1,14 @@
 # Plan: Bangla/English speech in its original scripts
 
-Date: 2026-11-03. Reviewed 2026-11-06. Status: implementation outline; B0 reference
-corpus, B1 experiment and production implementation have not started.
+Date: 2026-11-03. Updated 2026-12-26. Status: the B0 and B1 *tools* are built on the
+`bilingual-bench` branch: decode profile, `bench --bilingual`, scorer,
+`scripts/evaluate_bilingual.py` and a draft reference policy. They are not in `0.2.0`.
+No reference corpus exists, no model has been chosen, and B2–B6 have not started.
+
+**Next step:** before anyone writes references, decode a few development clips with
+`large-v3-turbo` and full `large-v3` and read them. Turbo garbled the Bangla in the one
+20-second excerpt tried so far ([PRD §12.17](PRD-distribution.md#1217-corrections-from-building-the-evaluation-tools)).
+Then the maintainer approves the reference policy, and a bilingual listener prepares the corpus.
 
 Authoritative requirements: [distribution PRD §12](PRD-distribution.md#12-banglaenglish-code-switched-transcription),
 BT1–BT15. This plan supplies the B0–B6 work breakdown. The PRD's detailed contracts,
@@ -298,8 +305,8 @@ Each item should be a reviewable change. Check boxes describe future work.
 
 | Task | Needs | Deliverable and completion check |
 |---|---|---|
-| B0: Reference corpus | None | Manifest, spelling policy and checked development/held-out references; use a scratch data folder |
-| B1: Bench support and model experiment | B0 | `bench --bilingual` profile path, saved hypotheses/metrics and measured model/anchor decision; release gate passes |
+| B0: Reference corpus (tools done, corpus not started) | None | Manifest, spelling policy and checked development/held-out references; use a scratch data folder |
+| B1: Bench support (done) and model experiment (not started) | B0 | `bench --bilingual` profile path, saved hypotheses/metrics and measured model/anchor decision; release gate passes |
 | B2: Persist mode and provenance | B1 passing the quality gate | Typed config, additive migration, store round-trip and stable effective-profile representation |
 | B3: Mixed decoding and routing | B2 | Reuse the B1 profile resolver in production, pool reuse, VAD/token recovery and ASR-only subtitle policy; no LID calls |
 | B4: CLI and downstream integration | B3 | Persistent add flag, list/show/filter, exports, reexport, compare guard, search and summary behavior |

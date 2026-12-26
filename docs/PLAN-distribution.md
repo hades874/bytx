@@ -29,7 +29,7 @@ Last updated 2026-12-26. One row per open item; a task gets its own row once it 
 | T10 Release `0.2.0` | In progress: isolated Windows wheel-install check started 2026-11-06; no version bump, tag or publication | Fresh Windows/Ubuntu/macOS transcript checks, measured download totals, green CI and merge |
 | T11 Maintainer migration | Not started; can start now as an editable install (T8 is done) | Maintainer |
 | U1–U13 Release `0.3.0` | Not started | T10 |
-| B0–B6 Code-switched speech | Spec and [separate plan](PLAN-bilingual-transcription.md) drafted; no corpus, benchmark or implementation yet | B0 reference review and B1 model-quality gate before production integration |
+| B0–B6 Code-switched speech | Evaluation tools built on branch `bilingual-bench` (not in `0.2.0`); see the [separate plan](PLAN-bilingual-transcription.md) | A quick look at full `large-v3`, then the maintainer's reference policy and corpus |
 
 ## Settled design
 
@@ -456,7 +456,7 @@ repeat a clean `uv tool install bytx-transcribe` from PyPI to verify the release
 2. Set permanent user environment variables: `BYTX_HOME` (a folder on `D:\`), `HF_HOME`, `OLLAMA_MODELS`, and `UV_CACHE_DIR` / `UV_PYTHON_INSTALL_DIR` if wanted.
 3. Look at the target, then copy `data/`, `yt-transcribed-files/`, `TRANSCRIBED_LEDGER.md`, `glossary.txt` and `urls.txt` into `BYTX_HOME`.
 4. Run `bytx setup`. It downloads from Hugging Face rather than reusing `models/`, which also checks T8 end to end.
-5. Verify: `bytx status` shows every video in the old library (45 on 2026-10-22, 46 since 2026-11-03), all `summarized`, `bytx search` returns hits, and `bytx ask` cites timestamps.
+5. Verify: `bytx status` shows every video in the old library (50 on 2026-12-26), all `summarized`, `bytx search` returns hits, and `bytx ask` cites timestamps.
 6. Only after verifying, and **after asking**, delete the old copies from the repo folder (`data/`, `models/`, `yt-transcribed-files/`, `ollama-models/`, `tools/`, the ledger and the personal files).
 
 ## Release 2 (`0.3.0`): web UI and Windows installer
