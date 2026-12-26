@@ -168,6 +168,12 @@ def test_sanitize_folder_name_truncates_long_combined_name():
     assert not name.endswith(" ")
 
 
+def test_sanitize_folder_name_fits_linux_name_limit_in_bangla():
+    name = export.sanitize_folder_name("BBC News বাংলা", "ওয়াই-ফাই পাসওয়ার্ড " * 10, "fb_212219056950214")
+    assert name.startswith("BBC News বাংলা - ওয়াই-ফাই")
+    assert len(f"{name} (fb_12345678901234567890)".encode()) <= 255
+
+
 def test_sanitize_folder_name_falls_back_to_video_id_when_empty():
     assert export.sanitize_folder_name("", "", "abc123") == "abc123 - abc123"
     assert export.sanitize_folder_name(None, None, "abc123") == "abc123 - abc123"
