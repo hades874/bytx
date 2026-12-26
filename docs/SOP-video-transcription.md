@@ -3,9 +3,8 @@
 Applies to anyone (human or AI agent) who is asked to "transcribe the new video(s) in `urls.txt`" or
 similar. Follow it in order. Do not skip step 2 or step 5.
 
-`bytx` here is the installed command. Until the planned `0.2.0` PyPI release,
-install from the `distribution` checkout with `uv tool install --editable ".[gpu]"`
-(omit `[gpu]` for CPU); `uv tool install bytx-transcribe` is the post-release route.
+`bytx` here is the installed command: `uv tool install --python 3.12 bytx-transcribe`
+(`"bytx-transcribe[gpu]"` with an NVIDIA GPU).
 Your library lives in the data folder: `$BYTX_HOME` if set, else `~/bytx`. `bytx doctor`
 prints where it is. Paths below are relative to it.
 
