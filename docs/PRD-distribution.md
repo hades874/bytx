@@ -78,21 +78,21 @@ Add, Queue, Library and Video pages. R2.3's bilingual *interface* and §12's bil
 
 **R1.1 Data folder (`~/bytx`, override `BYTX_HOME`).**
 Holds the user's `config.toml` (overrides only), `library.db` with `videos/`, the readable transcripts folder, `TRANSCRIBED_LEDGER.md` and `glossary.txt`. Models are not stored here. Resolution order: `--config` → `BYTX_HOME` → `~/bytx`. Delete the walk-up `_find_project_root` (`src/bytx/config.py:335`). `ledger.ledger_path` (`src/bytx/ledger.py:25`) follows the new root.
-- [ ] `bytx status` works from any directory after a `uv tool install`.
-- [ ] On a machine with no `~/bytx`, the first command creates it. No error, no prompt.
-- [ ] Setting `BYTX_HOME` moves everything. `--config` still wins.
-- [ ] Tests cover all three resolution paths.
+- [x] `bytx status` works from any directory after a `uv tool install`.
+- [x] On a machine with no `~/bytx`, the first command creates it. No error, no prompt.
+- [x] Setting `BYTX_HOME` moves everything. `--config` still wins.
+- [x] Tests cover all three resolution paths.
 
 **R1.2 Packaged defaults plus user overrides.**
 The current `config.toml` ships inside the package as the defaults. The user's file is deep-merged over it (tables merge, scalars replace).
-- [ ] A missing or empty user `config.toml` runs on the defaults.
-- [ ] A user file containing only `[asr]\ndevice = "cpu"` changes only that setting.
-- [ ] A default changed in a new release reaches users who didn't override it.
+- [x] A missing or empty user `config.toml` runs on the defaults.
+- [x] A user file containing only `[asr]\ndevice = "cpu"` changes only that setting.
+- [x] A default changed in a new release reaches users who didn't override it.
 
 **R1.3 Pre-converted Bangla model on Hugging Face; `setup` downloads only.**
 Publish `bytx/tugstugi-medium-bn-ct2`: a float16 CTranslate2 conversion of `bengaliAI/tugstugi_bengaliai-asr_whisper-medium`, Apache-2.0, with a model card crediting bengaliAI. The default config points `asr.models.tugstugi-medium-bn` at it with `already_ct2 = true`. `bytx setup` downloads every configured ASR model, plus the Ollama models when Ollama is reachable. It no longer needs `scripts/convert_model.py` (which today breaks installed wheels, `src/bytx/cli.py:167`). Reuse the `already_ct2` download branch of `scripts/convert_model.py:convert_or_download`, moved into the package. The `convert` extra and the script stay as maintainer tools.
-- [ ] A fresh install without the `convert` extra completes `bytx setup`.
-- [ ] `bytx run` before `bytx setup` stops with "run `bytx setup`", and every video stays `queued` (none marked `failed`).
+- [x] A fresh install without the `convert` extra completes `bytx setup`.
+- [x] `bytx run` before `bytx setup` stops with "run `bytx setup`", and every video stays `queued` (none marked `failed`).
 
 **R1.4 Ollama is optional.**
 `pipeline.run` (`src/bytx/pipeline.py:303-320`) checks Ollama once before the index stage. If it's unreachable, the run stops after transcription with a one-line hint. `doctor` reports Ollama as optional (a warning, not a failure). `setup` skips the Ollama pulls when Ollama is absent. `ask`, `search --semantic` and `summarize` print an "install Ollama to enable this" message.
@@ -107,16 +107,16 @@ Publish `bytx/tugstugi-medium-bn-ct2`: a float16 CTranslate2 conversion of `beng
 - On a non-`[gpu]` install, `doctor` runs `nvidia-smi` and, if it finds a GPU, suggests `uv tool install "bytx-transcribe[gpu]"`.
 - When ASR runs on CPU, `WhisperModel` gets `cpu_threads` = physical cores (`src/bytx/transcribe.py:253`; the default today is 4).
 - [ ] A plain install on Windows downloads no `nvidia-*` wheel and transcribes on CPU without crashing.
-- [ ] `bytx-transcribe[gpu]` on the RTX 4070 runs `cuda/float16` (`doctor` shows no fallback note).
-- [ ] The install succeeds on macOS (CPU).
+- [x] `bytx-transcribe[gpu]` on the RTX 4070 runs `cuda/float16` (`doctor` shows no fallback note).
+- [x] The install succeeds on macOS (CPU).
 - [ ] One real YouTube and one real Facebook download plus transcription succeed with ffmpeg off PATH and no system Deno. **This check gates dropping ffmpeg.**
-- [ ] CPU real-time factor on a Ryzen 5 5600 is re-measured with `bytx bench` against the 2.25 baseline.
+- [x] CPU real-time factor on a Ryzen 5 5600 is re-measured with `bytx bench` against the 2.25 baseline.
 
 **R1.6 `bytx remove <id>`.**
 Port `scripts/redo_video.py` into the CLI with the same behaviour. A dry run by default; `--yes` deletes the DB row (segments, chunks and summary cascade), `videos/<id>/`, its readable-transcripts copy (then rebuilds `INDEX.md`), and its ledger entry. Delete the script.
-- [ ] The dry run lists exactly what would be removed and changes nothing.
-- [ ] After `--yes`, `bytx add` accepts the same URL again.
-- [ ] An unknown id exits non-zero with a clear message.
+- [x] The dry run lists exactly what would be removed and changes nothing.
+- [x] After `--yes`, `bytx add` accepts the same URL again.
+- [x] An unknown id exits non-zero with a clear message.
 
 **R1.7 CI and release.**
 GitHub Actions run `pytest` and `ruff check` on `windows-latest` and `ubuntu-latest` for every push and PR. A `v*` tag builds and publishes to PyPI through trusted publishing (no stored token).
@@ -186,7 +186,7 @@ Every visible string lives in one table per language (`bn`, `en`). Bangla is the
 1. Run `uv tool install --editable ".[gpu]"` from the clone, so `bytx` is on PATH everywhere and runs the working copy.
 2. Set permanent user environment variables to replace `env.ps1`: `BYTX_HOME` (a folder on `D:\`), `HF_HOME`, `OLLAMA_MODELS` (today `ollama-models/` in the repo), and `UV_CACHE_DIR` / `UV_PYTHON_INSTALL_DIR` if uv should keep its caches on `D:\`.
 3. Look at the target first, then copy `data/` (15 MB), `yt-transcribed-files/` (4.6 MB), `TRANSCRIBED_LEDGER.md`, `glossary.txt` and `urls.txt` into `BYTX_HOME`.
-4. Verify: `bytx status` shows every video in the old library (46 as of 2026-11-03; 45 before the Facebook addition), with expected statuses; `bytx search` returns hits and `bytx ask` answers with citations.
+4. Verify: `bytx status` shows every video in the old library (50 as of 2026-12-26), with expected statuses; `bytx search` returns hits and `bytx ask` answers with citations.
 5. Only after verifying, and after asking, delete the old copies from the repo folder.
 
 ## 8. Success metrics
@@ -344,7 +344,7 @@ Measured 2026-12-26 (T5e, repeat runs):
 | Product outcome | Recognize Bangla and English as spoken, retaining each language's script within the same conversation and sentence |
 | Requirement ids | BT1–BT15; normative requirements for this milestone |
 | Implementation breakdown | [PLAN-bilingual-transcription.md](PLAN-bilingual-transcription.md), tasks B0–B6 |
-| Status | Specification complete enough to begin corpus/benchmark work; no candidate has yet demonstrated the required accuracy |
+| Status | Evaluation tools built on the `bilingual-bench` branch (not in `0.2.0`); no candidate has demonstrated the required accuracy, and the first one looks poor ([§12.17](#1217-corrections-from-building-the-evaluation-tools)) |
 | Authority | This section defines required behavior. If the feature plan disagrees, this PRD wins. Earlier distribution requirements remain applicable except where this section explicitly extends them. |
 
 “Must” is an acceptance requirement. Numeric accuracy targets below are release
@@ -1094,3 +1094,35 @@ Technical references used to ground the design:
 - [faster-whisper 1.2.1 transcription source](https://github.com/SYSTRAN/faster-whisper/blob/v1.2.1/faster_whisper/transcribe.py): explicit task/language, repeated LID, prompt and generation behavior. Verify again if the installed version changes.
 - [Whisper turbo model card](https://huggingface.co/openai/whisper-large-v3-turbo): multilingual checkpoint and decoder speed/quality tradeoff.
 - [Configured turbo CTranslate2 checkpoint](https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2) and [full large-v3 CTranslate2 checkpoint](https://huggingface.co/Systran/faster-whisper-large-v3): candidate runtime-compatible artifacts; neither establishes the required library-specific code-switch accuracy.
+
+### 12.17 Corrections from building the evaluation tools
+
+Added 2026-12-26 from writing the B0/B1 tools against faster-whisper 1.2.1 and
+running them once on a real model. Where this differs from the text above, this wins.
+
+1. **Try the models before building the corpus.** On one 20-second excerpt of
+   Bangla with English nouns, `large-v3-turbo` with a `bn` anchor wrote badly garbled
+   Bangla where the current Bangla model was readable, and with an `en` anchor it
+   dropped most of the speech. One excerpt is not a verdict, but the corpus costs a
+   listener many hours. First decode a few development clips with turbo and
+   full `large-v3` and read them. If neither is close, go straight to models trained
+   on code-switched speech (end of §12.12).
+2. **The 224-token limit is real at run time.** faster-whisper passes
+   `max_length = 448`, but on turbo CTranslate2 stopped at exactly 224 generated
+   tokens. Reports record `max_generated_tokens`, so another version can be checked.
+3. **`required_model_keys()`** includes the bilingual model only when the user picks
+   one other than the default. Otherwise someone who routes English to another model
+   would be stopped by a 1.6 GB download for a mode they don't use.
+4. **A pinned default model** is rejected when mixed mode is used, not when the
+   config loads, so existing configs that pin turbo to one language still work.
+5. **Prompt length:** faster-whisper silently cuts a prompt to its last 223 tokens.
+   bytx rejects it earlier, when prompt and control tokens leave under 224 for text.
+6. **The capability check** catches English-only checkpoints. It can't catch a
+   multilingual checkpoint fine-tuned to one language; only `language` in the
+   config excludes that.
+7. **Retry counts are a lower bound:** faster-whisper doesn't report windows it drops
+   as silent.
+8. **The manifest's `reference_sha256`** covers the spans file; the plain reference
+   text must match the spans.
+9. **Digits** (`২৫` against `25`) count as different unless the reference policy lists
+   them as variants. The maintainer decides this when approving the policy.

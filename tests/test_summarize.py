@@ -97,6 +97,7 @@ def test_summarize_video_single_window_calls_chat_once():
     assert result == "একক সারাংশ"
     assert len(client.chat_calls) == 1
     assert "Bangla" in client.chat_calls[0]
+    assert "only the summary itself" in client.chat_calls[0]
 
 
 def test_summarize_video_empty_segments_returns_empty_string():

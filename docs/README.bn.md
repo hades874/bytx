@@ -7,13 +7,6 @@ bytx একটি ফ্রি, ওপেন-সোর্স টুল। এট
 
 ## ইনস্টল
 
-**প্রকাশের অবস্থা (২০২৬-১১-০৬):** `0.2.0` এখনো PyPI-তে প্রকাশিত হয়নি। নিচের
-`uv tool install bytx-transcribe` কমান্ডগুলো আসন্ন রিলিজের জন্য। এখন ব্যবহার করতে
-[`distribution` শাখা](https://github.com/hades874/bytx/tree/distribution) ক্লোন করে
-সেই ফোল্ডারে `uv tool install --editable ".[gpu]"` চালান (শুধু CPU হলে
-`uv tool install --editable .`)। নতুন কম্পিউটারে শুরু থেকে শেষ পর্যন্ত পরীক্ষা
-এখনো বাকি।
-
 ১. [uv](https://docs.astral.sh/uv/getting-started/installation/) ইনস্টল করুন। উইন্ডোজে PowerShell খুলে:
 
 ```

@@ -1,6 +1,6 @@
 # bytx
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/hades874/bytx/blob/master/LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#install)
 
@@ -14,7 +14,7 @@ respective platforms; inference and your library remain local.
 [fw]: https://github.com/SYSTRAN/faster-whisper
 [ollama]: https://ollama.com
 
-**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](docs/README.bn.md)
+**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](https://github.com/hades874/bytx/blob/master/docs/README.bn.md)
 
 ## Features
 
@@ -39,12 +39,6 @@ respective platforms; inference and your library remain local.
 
 ## Install
 
-**Release status (2026-11-06):** `0.2.0` has not been published to PyPI yet.
-Until it is, clone the [`distribution` branch](https://github.com/hades874/bytx/tree/distribution)
-and run `uv tool install --editable ".[gpu]"` from that checkout (or omit `[gpu]`
-for CPU). The PyPI commands below are for the upcoming release, not a verified
-install from PyPI today. Fresh-machine walkthroughs are still pending.
-
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/); open a
 new terminal after installing it, so that the `uv` command is found. It
 fetches Python 3.12 for you if you don't have it. Nothing else: yt-dlp brings
@@ -53,20 +47,25 @@ ffmpeg.
 
 ```
 uv tool install --python 3.12 bytx-transcribe         # any OS; transcribes on the CPU
-uv tool install --python 3.12 "bytx-transcribe[gpu]"  # Windows or Linux with an NVIDIA GPU: adds the CUDA libraries (about 1.3 GB)
+uv tool install --python 3.12 "bytx-transcribe[gpu]"  # Windows or Linux with an NVIDIA GPU: adds the CUDA libraries
 
 bytx setup                                 # downloads the speech models once
 bytx doctor                                # checks everything is ready
 bytx add "https://www.youtube.com/watch?v=XXXXXXXXXXX" --lang bn --run
 ```
 
-`bytx setup` downloads the Bangla and English models from Hugging Face. In an
-isolated Windows pre-release wheel check, their downloaded snapshot files were
-**1.53 GB** and **1.62 GB** (3.15 GB together); the optional `[gpu]` install
-downloaded another **about 1.3 GB** of CUDA wheels. These are not all-in
-first-time install totals or fresh-machine results. If [Ollama][ollama] is
-installed and running, setup also pulls its two models (estimated about 5 GB;
-not yet measured in this release check); otherwise it skips them.
+What a first install downloads, measured on fresh Windows and Linux machines
+(2026-12-26):
+
+| Step | Download |
+|---|---|
+| bytx, with its own Python | 0.2 GB |
+| the `[gpu]` extra | 1.3 GB more on Windows, 1.5 GB on Linux |
+| `bytx setup`: the Bangla (1.5 GB) and English (1.6 GB) speech models | 3.2 GB |
+| `bytx setup` with [Ollama][ollama] running: its two models | 4.5 GB more |
+
+So about 3.4 GB without a GPU and 4.8 GB with one. Ollama is a separate,
+optional install; without it, setup skips its models.
 
 Upgrade with `uv tool upgrade bytx-transcribe`. Your library and settings are kept.
 
@@ -93,7 +92,7 @@ install isn't using.
   CUDA libraries the `gpu` extra installed:
   ```
   BYTX_PY="$(uv tool dir)/bytx-transcribe/bin/python"
-  export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import os, nvidia.cublas.lib, nvidia.cudnn.lib; print(os.path.dirname(nvidia.cublas.lib.__file__) + ":" + os.path.dirname(nvidia.cudnn.lib.__file__))')"
+  export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import nvidia.cublas.lib, nvidia.cudnn.lib; print(nvidia.cublas.lib.__path__[0] + ":" + nvidia.cudnn.lib.__path__[0])')"
   ```
 
 ## Usage
@@ -177,7 +176,7 @@ The speech models are not stored there: they live in the Hugging Face cache
 ## Configuration
 
 bytx ships with sensible defaults
-([`src/bytx/defaults.toml`](src/bytx/defaults.toml), with comments on every
+([`src/bytx/defaults.toml`](https://github.com/hades874/bytx/blob/master/src/bytx/defaults.toml), with comments on every
 setting): which ASR model serves each language, VAD/decoding parameters,
 quality thresholds, Ollama models, retrieval chunk sizes and yt-dlp options.
 To change one, put just that setting in `config.toml` in your data folder.
@@ -250,7 +249,7 @@ assigned, so a video that switches languages mid-way comes out partly
 garbled; Hindi is not supported. **Mixed Bangla/English speech is not yet
 supported as a transcription mode.** `--lang auto` chooses one language for a
 whole video; it does not solve code-switching. A proposed opt-in mode is
-[specified separately](docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
+[specified separately](https://github.com/hades874/bytx/blob/master/docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
 but its `--bilingual` flag is not available or accuracy-validated yet.
 
 ### The glossary
@@ -336,4 +335,4 @@ Contributions and issues are welcome — open a PR or an issue.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/hades874/bytx/blob/master/LICENSE)
