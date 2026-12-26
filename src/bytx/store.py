@@ -390,7 +390,8 @@ def search_fts(
     sql = """
         SELECT v.id AS video_id, v.title AS title, v.channel AS channel,
                s.start_s AS start_s, s.end_s AS end_s, s.text AS text,
-               snippet(segments_fts, 0, '[', ']', ' ... ', 10) AS snippet
+               -- a trigram token is one character, so 64 (SQLite's maximum) is about ten words
+               snippet(segments_fts, 0, '[', ']', ' ... ', 64) AS snippet
         FROM segments_fts
         JOIN segments s ON s.id = segments_fts.rowid
         JOIN videos v ON v.id = s.video_id

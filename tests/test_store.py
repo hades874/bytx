@@ -115,6 +115,14 @@ def test_fts_trigram_matches_bangla_substring(conn):
     assert hits3 == []
 
 
+def test_fts_snippet_shows_the_whole_match_in_context(conn):
+    text = "এছাড়া ইন্টারকানেক্টেড যন্ত্রগুলো সব সময় হালনাগাদ রাখতে হবে"
+    store.upsert_video(conn, make_video())
+    store.replace_segments(conn, "abc123", [store.Segment(idx=0, start_s=0, end_s=5, text=text)])
+    snippet = store.search_fts(conn, "ইন্টারকানেক্টেড")[0].snippet
+    assert "[ইন্টারকানেক্টেড] যন্ত্রগুলো সব সময়" in snippet
+
+
 def test_fts_search_rejects_short_query(conn):
     with pytest.raises(ValueError):
         store.search_fts(conn, "ab")
