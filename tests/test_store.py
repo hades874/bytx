@@ -123,6 +123,15 @@ def test_fts_snippet_shows_the_whole_match_in_context(conn):
     assert "[ইন্টারকানেক্টেড] যন্ত্রগুলো সব সময়" in snippet
 
 
+@pytest.mark.parametrize("query", ["wi-fi", "don't", "www.example.gov", 'the "wi-fi', "panic wi-fi"])
+def test_fts_search_accepts_punctuation(conn, query):
+    store.upsert_video(conn, make_video())
+    store.replace_segments(conn, "abc123", [
+        store.Segment(idx=0, start_s=0, end_s=5, text='Visit www.example.gov, and don\'t panic: the "wi-fi" works'),
+    ])
+    assert [h.video_id for h in store.search_fts(conn, query)] == ["abc123"]
+
+
 def test_fts_search_rejects_short_query(conn):
     with pytest.raises(ValueError):
         store.search_fts(conn, "ab")

@@ -404,7 +404,11 @@ def search_fts(
     sql += " ORDER BY rank LIMIT ?"
     params.append(limit)
 
-    rows = conn.execute(sql, params).fetchall()
+    try:
+        rows = conn.execute(sql, params).fetchall()
+    except sqlite3.OperationalError:  # punctuation, as in "wi-fi", is FTS5 syntax: take the words literally
+        params[0] = " ".join('"' + word.replace('"', '""') + '"' for word in query.split())
+        rows = conn.execute(sql, params).fetchall()
     return [
         SearchHit(
             video_id=r["video_id"], title=r["title"], channel=r["channel"],
