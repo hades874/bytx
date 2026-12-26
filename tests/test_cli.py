@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from typer.testing import CliRunner
+from yt_dlp.utils import DownloadError
 
 from bytx import cli, fetch, store
 
@@ -401,6 +402,16 @@ def test_bench_clip_without_ffmpeg_stops_before_downloading(config_path, monkeyp
     result = runner.invoke(cli.app, ["bench", URL, "--clip", "00:00-00:10", "--config", config_path])
     assert result.exit_code == 1
     assert "needs ffmpeg" in result.output
+
+
+def test_bench_reports_a_failed_download_without_a_traceback(config_path, monkeypatch):
+    def refuse(*a):
+        raise DownloadError("ERROR: [youtube] abc: Sign in to confirm")
+
+    monkeypatch.setattr(fetch, "download_audio", refuse)
+    result = runner.invoke(cli.app, ["bench", URL, "--config", config_path])
+    assert result.exit_code == 1
+    assert "[youtube] abc: Sign in to confirm" in result.output
 
 
 # --- quality / reexport / compare ----------------------------------------------------------

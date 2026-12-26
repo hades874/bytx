@@ -803,6 +803,8 @@ def bench(
     config: str | None = _config_option,
 ) -> None:
     """Compare ASR models on a clip from a real video."""
+    from yt_dlp.utils import DownloadError
+
     from . import bench as bench_module
 
     language = _parse_lang(lang)
@@ -811,9 +813,13 @@ def bench(
         raise typer.Exit(1)
     cfg = _load(config)
     model_keys = models.split(",") if models else [cfg.asr.model]
-    bench_module.run_bench(
-        cfg, url, model_keys, clip=clip, ref_path=ref, console=console, language=language
-    )
+    try:
+        bench_module.run_bench(
+            cfg, url, model_keys, clip=clip, ref_path=ref, console=console, language=language
+        )
+    except DownloadError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(1) from exc
 
 
 def main() -> None:
