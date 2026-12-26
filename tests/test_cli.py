@@ -676,6 +676,13 @@ def test_doctor_passes_without_ollama(config_path, tmp_path, monkeypatch):
     assert "WARN" in result.output and "Ollama not reachable" in result.output
 
 
+def test_status_shows_all_of_a_failed_videos_error(config_path, tmp_path):
+    error = "ERROR: [youtube] aaaaaaaaaaa: Private video"  # rich would read "[youtube]" as a style tag
+    store.upsert_video(db(tmp_path), store.Video(id="aaaaaaaaaaa", url=URL, status="failed", error=error))
+    result = runner.invoke(cli.app, ["status", "--config", config_path])
+    assert "[youtube]" in result.output and "Private video" in result.output
+
+
 # --- remove -----------------------------------------------------------------------------
 
 def test_remove_is_a_dry_run_without_yes(config_path, tmp_path):

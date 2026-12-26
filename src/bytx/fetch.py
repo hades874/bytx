@@ -66,7 +66,7 @@ def _base_ydl_opts(cfg: Config) -> dict:
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
-        "ignoreerrors": True,
+        "color": "no_color",  # its error messages are stored and shown by bytx
     }
     if cfg.fetch.cookies_from_browser:
         opts["cookiesfrombrowser"] = (cfg.fetch.cookies_from_browser,)
@@ -120,6 +120,7 @@ def expand_to_video_urls(target: str, cfg: Config) -> list[str]:
     normalized = normalize_channel_url(target)
     opts = _base_ydl_opts(cfg)
     opts["extract_flat"] = "in_playlist"
+    opts["ignoreerrors"] = True  # one unavailable video must not lose the rest of a playlist
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(normalized, download=False)
     if info is None:
@@ -224,6 +225,7 @@ def download_audio(url: str, out_dir: Path, cfg: Config) -> Path:
             "format": "bestaudio/best",
             "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
             "postprocessors": [],
+            "fixup": "never",  # PyAV reads the file as is; a failed ffmpeg fix would fail the download
         }
     )
     with yt_dlp.YoutubeDL(opts) as ydl:

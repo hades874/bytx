@@ -368,7 +368,7 @@ def status(config: str | None = _config_option) -> None:
     if failed:
         console.print("\n[bold red]Failed videos:[/bold red]")
         for v in failed:
-            console.print(f"  {v.id}  {v.title or v.url}  [red]{v.error}[/red]")
+            console.print(f"  {v.id}  {v.title or v.url}  [red]{escape(v.error or "")}[/red]")
 
 
 @app.command(name="list")
