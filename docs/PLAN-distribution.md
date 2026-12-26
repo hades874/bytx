@@ -23,15 +23,16 @@ Last updated 2026-11-06. One row per open item; a task gets its own row once it 
 | Item | State | Waiting on |
 |---|---|---|
 | S0, T1a–T5d, T6, T7, T8, T9, R1 review fixes | Done | — |
-| T5e Temperature retries on Bangla speech | Next. Cause found and measured | Maintainer: the accuracy reference for the change |
+| T5e Temperature retries on Bangla speech | In progress: short Bangla-only retry schedule selected; GPU/CPU clips measured; no independent accuracy gate | Manual review of changed words against audio or corrected references before claiming no accuracy loss |
 | `fetch.download_audio` returns a path when yt-dlp failed to download (`ignoreerrors`); the run then fails with "file not found" | Found 2026-10-25, not scheduled | Maintainer: schedule it |
 | The CPU fallback warning says "requested cuda" when the config asked for `cpu` | Found 2026-10-25, not scheduled | Maintainer: schedule it |
 | Facebook titles from yt-dlp start with "13K views · 131 reactions \| " and end with " \| " and the uploader's name; the prefix reaches export folder names, `INDEX.md` and summary headings | Found 2026-11-03, not scheduled | Maintainer: schedule it |
-| Responsible-use wording in the README | Draft | Maintainer approval |
-| `docs/README.bn.md` | Written | Review by a native speaker |
-| T10 Release `0.2.0` | Not started. PyPI pending publisher for `bytx-transcribe` registered 2026-11-06; nothing is published before T10 (maintainer's choice), so the name stays unreserved until then | The fresh-VM checks, the README wording, the `README.bn.md` review |
+| Responsible-use wording in the README | Approved by maintainer 2026-11-06 | — |
+| `docs/README.bn.md` | Native-speaker review approved by maintainer 2026-11-06 | — |
+| T10 Release `0.2.0` | In progress: isolated Windows wheel-install check started 2026-11-06; no version bump, tag or publication | Fresh Windows/Ubuntu/macOS transcript checks, measured download totals, green CI and merge |
 | T11 Maintainer migration | Not started; can start now as an editable install (T8 is done) | Maintainer |
 | U1–U13 Release `0.3.0` | Not started | T10 |
+| B0–B6 Code-switched speech | Spec and [separate plan](PLAN-bilingual-transcription.md) drafted; no corpus, benchmark or implementation yet | B0 reference review and B1 model-quality gate before production integration |
 
 ## Settled design
 
@@ -75,8 +76,8 @@ These are the decisions the PRD left open. Don't re-open them without the mainta
 | Action | Blocks |
 |---|---|
 | Choose or provide the accuracy reference for the retry change | T5e |
-| Approve the responsible-use wording in the README (PRD §9) | T10 |
-| Have a native speaker review `docs/README.bn.md` | T10 |
+| Approve the responsible-use wording in the README (PRD §9) | Done 2026-11-06 |
+| Have a native speaker review `docs/README.bn.md` | Done; maintainer confirmed approval 2026-11-06 |
 | Run the fresh-VM checklists (Windows, Ubuntu, macOS; later Windows 10/11 for `setup.exe`) | T10, U13 |
 | Take the SmartScreen screenshot | U12 |
 | Migrate your own library, and approve deleting the repo copies | T11 |
@@ -282,15 +283,40 @@ These are the decisions the PRD left open. Don't re-open them without the mainta
 ### T5e. Temperature retries on Bangla speech
 - [ ] Done · **Needs:** T5d · **PRD:** R1.5, Q27 (documented CPU speed)
 
+Preparation and measurements (2026-11-06): optional per-model `temperature`
+(scalar or schedule) and `compression_ratio_threshold` overrides are validated
+and passed to faster-whisper. The shipped Bangla model now uses `[0.0, 0.2]`;
+the English model retains faster-whisper's defaults. The maintainer accepted
+existing transcripts as a regression baseline rather than supplying corrected
+references. On three 1:00–4:00 clips, GPU text was identical on two; the slow
+one differed in four short word spans without an obvious omitted phrase. GPU decode times
+were 128.9 → 45.8 s on the slow clip, 16.3 → 17.5 s on the control, and
+28.2 → 22.0 s on the third. CPU int8 RTFs with the new schedule were 0.87,
+1.16 and 2.35. These are output comparisons, **not** absolute accuracy scores;
+no independently corrected reference or audio review of the changed words
+exists. Keep T5e open until that gap and the remaining 2× slow-clip cost are
+accepted or resolved. See PRD §11 and the dated log for conditions.
+
+**Remaining accuracy review:** compare the four changed short word spans of
+`f0XPHjhsaKA` (1:00–4:00) against the audio with a Bangla-speaking listener.
+The baseline and candidate hypotheses are in the scratch directory recorded in
+the dated log; preserve copies outside that temporary directory if needed for
+later review. The accepted old ASR output is a regression baseline, not a
+human-checked reference. If independent scoring is desired, prepare UTF-8
+transcripts of `f0XPHjhsaKA` and `UkLJpcuJOIA` (1:00–4:00), checked against
+the audio; keep them outside the repo/personal library unless redistribution is
+approved. `bytx bench --ref` uses raw jiwer WER/CER, and `bench --clip` needs
+ffmpeg on PATH. The shipped `[0.0, 0.2]` setting is in `defaults.toml`; do not
+describe these output-difference scores as an accuracy result.
+
 **Files:** `src/bytx/transcribe.py` (`_decode_clip`, line 432), `src/bytx/defaults.toml`, `src/bytx/config.py`, `tests/test_transcribe.py`, `README.md` (CPU speed), PRD §11.
 
 **Why:** bytx leaves faster-whisper's retry defaults on: a clip whose text has a compression ratio above 2.4 is decoded again at temperatures 0.2 to 1.0. Dense, fast Bangla speech crosses 2.4 without repeating, so such a video takes about 7× longer on both CPU and GPU, and the retries still fail (PRD §11, 2026-10-25).
 
 **Do:**
-- Choose the setting by measurement. Candidates: a higher `compression_ratio_threshold` for Bangla (per model, like `max_clip_seconds`), or no retries (`temperature=0`), since `collapse_repeated_ngrams` already removes repeats.
-- Check accuracy before changing the default. On `f0XPHjhsaKA` 1:00–4:00 (9 retried clips) and `UkLJpcuJOIA` 1:00–4:00 (control, no retries), score the current output and each candidate against a reference with `bytx bench --ref`. Settle the reference with the maintainer first: a corrected transcript is best; the YouTube captions are a weaker fallback.
-- Make the chosen setting a config key with a comment in `defaults.toml`, passed through `_decode_clip`.
-- Re-measure CPU speed on the three T5d clips and write the README figure and PRD §11.
+- The chosen short retry schedule, its per-model config key and the CPU/GPU timings are recorded above and in PRD §11. Do not select another default from text-difference scores alone.
+- Review the changed spans against audio, or score baseline and candidate against an independently corrected reference before claiming no loss of accuracy.
+- Decide whether the remaining slow-clip CPU cost is acceptable for this release.
 - Note: `_decode_range` checks the token limit after `collapse_repeated_ngrams`, so a clip that loops up to the cap is never re-split. Decide whether that matters once the retries are settled.
 
 **Done when:** `f0XPHjhsaKA`'s clip transcribes at about the speed of the other two with no loss of accuracy against the reference, and the README states a measured CPU figure.
@@ -317,7 +343,7 @@ Add `[project.urls]`, `classifiers` and `keywords` to pyproject.
 **Files:** `README.md`, `CLAUDE.md`, `docs/SOP-video-transcription.md`, `.gitignore`, `pyproject.toml` (the `testpaths` comment).
 
 **Do:**
-- README covers: install (`uv tool install bytx-transcribe` and `uv tool install "bytx-transcribe[gpu]"`); then `bytx setup`, `bytx doctor`, `bytx add <url> --lang bn --run`; the data folder and `BYTX_HOME`; Ollama as optional; CPU speed (about 2.25× the audio's length on a 6-core desktop, slower on laptops); macOS CPU-only; the Linux GPU `LD_LIBRARY_PATH` note marked community-tested; the glossary format (moved from the header of `glossary.txt`); and a responsible-use note (respect copyright and platform terms). Also say that `bench --clip` needs ffmpeg.
+- README covers: install (`uv tool install bytx-transcribe` and `uv tool install "bytx-transcribe[gpu]"`); then `bytx setup`, `bytx doctor`, `bytx add <url> --lang bn --run`; the data folder and `BYTX_HOME`; Ollama as optional; measured CPU speed and its accuracy caveat (the earlier 2.25× was only one clip); macOS CPU-only; the Linux GPU `LD_LIBRARY_PATH` note marked community-tested; the glossary format (moved from the header of `glossary.txt`); and a responsible-use note (respect copyright and platform terms). Also say that `bench --clip` needs ffmpeg.
 - CLAUDE.md and the SOP target the installed `bytx`: no `env.ps1`, no `uv run` for daily use, and `bytx remove` instead of the redo script.
 - Run `git rm --cached env.ps1 urls.txt glossary.txt` and add those three files to `.gitignore`. The local copies stay until T11.
 
@@ -366,10 +392,43 @@ Fixes from reviewing the release 1 code:
 ### T10. Release `0.2.0` (Maintainer + engineering)
 - [ ] Done · **Needs:** T6, T7, T8, plus the PyPI pending publisher (registered 2026-11-06)
 
+**Check matrix (2026-11-06):** A local isolated Windows wheel install is a
+preflight, **not** the required fresh-VM check. CI's existing macOS smoke test
+only runs `bytx --help` and `bytx status`, not a real transcript. Record each
+fresh OS walkthrough separately in the dated log, including the exact install
+source, data/cache isolation, download totals and an inspected transcript.
+
+| Check | State |
+|---|---|
+| Windows: isolated current wheel, plain CPU, empty data/cache | Wheel install and model setup pass; real transcript pending (see dated log) |
+| Windows: isolated current wheel with `[gpu]` | Install and `doctor` load both models on CUDA float16; not a fresh-VM check |
+| Windows: fresh VM following README through a transcript | Pending |
+| Ubuntu: fresh VM following README through a transcript | Pending |
+| macOS: fresh VM following README through a transcript | Pending |
+| First-time plain, `[gpu]` and optional Ollama download totals | Partial Windows wheel/model/GPU measurements; full totals and Ollama pending |
+| Responsible-use wording | Approved by maintainer 2026-11-06 |
+| Bangla quick-start review | Maintainer confirmed native-speaker approval 2026-11-06 |
+| Branch CI, PR to `master`, merge, version `0.2.0`, tag, trusted publish, PyPI install verification | Not started; **do not tag before the checks above** |
+
+**Fresh-machine transcript evidence to collect:** on each OS, use a clean
+Python/uv tool environment and empty `BYTX_HOME`/`HF_HOME`; follow the README
+from a directory outside the checkout, recording the install source, package
+and model download sizes, `setup`/`doctor` output, and whether ffmpeg or system
+Deno was present. Add a public video with an explicit `--lang bn|en`, run it,
+then read the beginning and middle of `bytx show`, inspect `list`, `quality`,
+export, keyword search, and the ledger/readable-copy paths. With Ollama absent,
+`transcribed` plus working exports is a pass; a missing summary is not a failure.
+Record a platform bot/login wall as a blocked download, not a successful ASR
+test; do not use personal browser cookies to manufacture a clean-install pass.
+The staged local wheel can check pre-publication behavior, but after publishing
+repeat a clean `uv tool install bytx-transcribe` from PyPI to verify the release.
+
 **Do:**
 - Run the fresh-VM checklist on Windows, Ubuntu and macOS (CPU), following only the README, to a transcript. Record the measured first-time download sizes (plain, `[gpu]`, with Ollama) in the README and PRD §9.
+- In the release commit (before tagging), replace the dated pre-release install notices in both READMEs and the SOP with the instructions validated by the wheel/fresh-machine checks; do not leave the current "not yet published" warning in the tagged README.
 - Open a PR from `distribution` to `master` and merge it once CI is green, so the release and the README GitHub shows come from `master`.
-- On `master`, bump `version` to `0.2.0`, then tag and push `v0.2.0`.
+- On `master`, bump `pyproject.toml` to `0.2.0` **and update `uv.lock`** (`uv lock`), so CI's `uv sync --locked` does not fail. Run tests/lint and confirm green CI on the exact release commit, then tag and push `v0.2.0`.
+- After the trusted-publish job succeeds, verify `uv tool install --python 3.12 bytx-transcribe` obtains `0.2.0` from PyPI in a clean tool environment, and record the result in the dated log.
 
 **Done when:** `uv tool install bytx-transcribe` installs 0.2.0 from PyPI.
 
@@ -385,6 +444,11 @@ Fixes from reviewing the release 1 code:
 6. Only after verifying, and **after asking**, delete the old copies from the repo folder (`data/`, `models/`, `yt-transcribed-files/`, `ollama-models/`, `tools/`, the ledger and the personal files).
 
 ## Release 2 (`0.3.0`): web UI and Windows installer
+
+The proposed code-switched speech mode is a separate, unimplemented milestone:
+[PRD §12](PRD-distribution.md#12-banglaenglish-code-switched-transcription) and
+[B0–B6 plan](PLAN-bilingual-transcription.md). It does not add a completed task
+to R1 or change the first eligible distribution task (T5e).
 
 ### U1. `bytx serve` skeleton
 - [ ] Done · **Needs:** T10 · **PRD:** R2.1

@@ -6,9 +6,10 @@
 
 A local, free/open-source tool to transcribe Bangla- and English-language
 YouTube and Facebook videos into a searchable, askable library. No paid
-APIs and nothing leaves your machine: speech recognition runs on your own
-GPU or CPU via [faster-whisper][fw], and the optional summaries and Q&A run
-on your own [Ollama][ollama] install.
+inference APIs: speech recognition runs on your own GPU or CPU via
+[faster-whisper][fw], and optional summaries and Q&A run on your own
+[Ollama][ollama] install. Fetching videos and downloading models contact their
+respective platforms; inference and your library remain local.
 
 [fw]: https://github.com/SYSTRAN/faster-whisper
 [ollama]: https://ollama.com
@@ -20,8 +21,9 @@ on your own [Ollama][ollama] install.
 - **Fetch** a single video, a playlist, a whole channel, or a text file of
   URLs (YouTube or Facebook). Uses the uploader's own subtitles when
   available (YouTube only), otherwise transcribes the audio.
-- **Bilingual, on purpose** — every video is tagged `bn` or `en` by you
-  (`--lang`), which picks the matching Whisper model. Nothing is
+- **Choose a language** — each video is recorded as `bn` or `en`, explicitly
+  by you (`--lang`) or via the opt-in whole-video `--lang auto` sampler. This
+  picks the matching Whisper model. Nothing is
   auto-detected from Whisper's language ID or YouTube's metadata, since both
   mislabel Bangla speech that mixes in English words. See [Languages](#languages).
 - **Store** everything in a local SQLite database plus readable
@@ -37,6 +39,12 @@ on your own [Ollama][ollama] install.
 
 ## Install
 
+**Release status (2026-11-06):** `0.2.0` has not been published to PyPI yet.
+Until it is, clone the [`distribution` branch](https://github.com/hades874/bytx/tree/distribution)
+and run `uv tool install --editable ".[gpu]"` from that checkout (or omit `[gpu]`
+for CPU). The PyPI commands below are for the upcoming release, not a verified
+install from PyPI today. Fresh-machine walkthroughs are still pending.
+
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It
 fetches Python 3.12 for you if you don't have it. Nothing else: yt-dlp brings
 the JavaScript runtime YouTube needs (Deno), and audio is decoded without
@@ -51,9 +59,13 @@ bytx doctor                                # checks everything is ready
 bytx add "https://www.youtube.com/watch?v=XXXXXXXXXXX" --lang bn --run
 ```
 
-`bytx setup` downloads the Bangla model (about 1.5 GB) and the English model
-(about 1.6 GB) from Hugging Face. If [Ollama][ollama] is installed and running
-it also pulls its two models (about 5 GB); otherwise it skips them.
+`bytx setup` downloads the Bangla and English models from Hugging Face. In an
+isolated Windows pre-release wheel check, their downloaded snapshot files were
+**1.53 GB** and **1.62 GB** (3.15 GB together); the optional `[gpu]` install
+downloaded another **about 1.3 GB** of CUDA wheels. These are not all-in
+first-time install totals or fresh-machine results. If [Ollama][ollama] is
+installed and running, setup also pulls its two models (estimated about 5 GB;
+not yet measured in this release check); otherwise it skips them.
 
 Upgrade with `uv tool upgrade bytx-transcribe`. Your library and settings are kept.
 
@@ -67,11 +79,16 @@ says so. Install Ollama later, run `bytx setup` to pull its models, then
 
 ### Speed
 
-On an NVIDIA GPU a video transcribes in a fraction of its length. On a CPU
-expect about **2.25× the video's length** on a 6-core desktop CPU (Ryzen 5
-5600), and slower on laptops: a 30-minute video can take well over an hour.
-`bytx doctor` tells you if you have an NVIDIA GPU that the CPU-only install
-isn't using.
+Speed varies substantially with speech density and decoder retries. With the
+current Bangla retry setting, three measured 3-minute excerpts took **0.87×,
+1.16× and 2.35×** their audio length on a Ryzen 5 5600 (6 CPU threads, int8),
+excluding model load. The slow clip previously took 7.38–7.91× with the longer
+retry schedule. This is a small sample, not a guarantee for other videos or
+laptops. The faster setting preserved two clips word-for-word and changed four
+short word spans in the slow one relative to the earlier ASR output; independent
+human-corrected accuracy scoring remains open ([T5e](docs/PLAN-distribution.md#t5e-temperature-retries-on-bangla-speech)).
+GPU transcription is often faster, but retries also affect it. `bytx doctor`
+tells you if the CPU-only install is missing an available NVIDIA GPU.
 
 - **macOS:** CPU only (there is no CUDA on macOS).
 - **Linux with an NVIDIA GPU** (community-tested): if transcription falls
@@ -124,7 +141,8 @@ bytx quality                          # every transcript, flagged ones first
 bytx compare <video_id>               # cross-check against YouTube's auto-captions
 
 # Retry anything that failed
-bytx retry && bytx run
+bytx retry
+bytx run
 
 # Queued it with the wrong language? Remove it completely, then add it again
 bytx remove <video_id>                # dry run: lists what would be deleted
@@ -133,6 +151,11 @@ bytx remove <video_id> --yes
 
 The pipeline is resumable: if it's interrupted (Ctrl+C, crash, out of
 disk), just run `bytx run` again — already-finished videos are skipped.
+Some public YouTube videos may return “Sign in to confirm you’re not a bot”
+before they can be queued. That is a platform access error, not an ASR result;
+if you are permitted to access the video with your account, see the
+`cookies_from_browser` setting below. A clean-install check using cookies does
+not establish that anonymous access works.
 
 ## Your data folder
 
@@ -227,7 +250,11 @@ Known limitations: Bangla numbers are written as spoken words, not digits;
 English words inside Bangla speech are often misheard; Bangla has no
 punctuation; a video is decoded entirely in the one language it was
 assigned, so a video that switches languages mid-way comes out partly
-garbled; Hindi is not supported.
+garbled; Hindi is not supported. **Mixed Bangla/English speech is not yet
+supported as a transcription mode.** `--lang auto` chooses one language for a
+whole video; it does not solve code-switching. A proposed opt-in mode is
+[specified separately](docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
+but its `--bilingual` flag is not available or accuracy-validated yet.
 
 ### The glossary
 
