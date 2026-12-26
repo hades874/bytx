@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Distribution baseline approved 2026-10-22 (grilling session, Q1–Q27). R1 engineering is complete but `0.2.0` is not released; see the [status tracker](PLAN-distribution.md#status). Bangla/English transcription specification added 2026-11-03 in §12; model selection and quality validation are pending. |
+| Status | Distribution baseline approved 2026-10-22 (grilling session, Q1–Q27). R1 is complete and checked on fresh machines; `0.2.0` waits for the maintainer's go-ahead to merge, tag and publish; see the [status tracker](PLAN-distribution.md#status). Bangla/English transcription specification added 2026-11-03 in §12; model selection and quality validation are pending. |
 | Owner | Hasan Farabi (maintainer) |
 | Releases | **R1 = `0.2.0`** (installable package, technical users) · **R2 = `0.3.0`** (local web UI + Windows installer, non-technical users) |
 | Additional milestone | **Bilingual transcription v1** (§12): explicit Bangla/English mixed-speech mode; package version assigned after its quality gate passes |
@@ -96,8 +96,8 @@ Publish `bytx/tugstugi-medium-bn-ct2`: a float16 CTranslate2 conversion of `beng
 
 **R1.4 Ollama is optional.**
 `pipeline.run` (`src/bytx/pipeline.py:303-320`) checks Ollama once before the index stage. If it's unreachable, the run stops after transcription with a one-line hint. `doctor` reports Ollama as optional (a warning, not a failure). `setup` skips the Ollama pulls when Ollama is absent. `ask`, `search --semantic` and `summarize` print an "install Ollama to enable this" message.
-- [ ] With Ollama stopped, `bytx add <url> --lang bn --run` leaves the video `transcribed`, `failed=0`, and `show`, `export`, keyword `search` and `quality` work.
-- [ ] Starting Ollama and running `bytx run` again moves the video through `indexed` and `summarized`.
+- [x] With Ollama stopped, `bytx add <url> --lang bn --run` leaves the video `transcribed`, `failed=0`, and `show`, `export`, keyword `search` and `quality` work.
+- [x] Starting Ollama and running `bytx run` again moves the video through `indexed` and `summarized`.
 
 **R1.5 Dependencies and platforms.**
 - `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` move to a `gpu` extra, limited to Windows and Linux. Plain `bytx` is CPU-only.
@@ -106,10 +106,10 @@ Publish `bytx/tugstugi-medium-bn-ct2`: a float16 CTranslate2 conversion of `beng
 - ffmpeg is no longer a user requirement. The pipeline never calls it (`src/bytx/fetch.py:216-226` downloads raw `bestaudio` and PyAV decodes it). `doctor` stops checking for it, and `bench` documents that it needs ffmpeg.
 - On a non-`[gpu]` install, `doctor` runs `nvidia-smi` and, if it finds a GPU, suggests `uv tool install "bytx-transcribe[gpu]"`.
 - When ASR runs on CPU, `WhisperModel` gets `cpu_threads` = physical cores (`src/bytx/transcribe.py:253`; the default today is 4).
-- [ ] A plain install on Windows downloads no `nvidia-*` wheel and transcribes on CPU without crashing.
+- [x] A plain install on Windows downloads no `nvidia-*` wheel and transcribes on CPU without crashing.
 - [x] `bytx-transcribe[gpu]` on the RTX 4070 runs `cuda/float16` (`doctor` shows no fallback note).
 - [x] The install succeeds on macOS (CPU).
-- [ ] One real YouTube and one real Facebook download plus transcription succeed with ffmpeg off PATH and no system Deno. **This check gates dropping ffmpeg.**
+- [x] One real YouTube and one real Facebook download plus transcription succeed with ffmpeg off PATH and no system Deno. **This check gates dropping ffmpeg.**
 - [x] CPU real-time factor on a Ryzen 5 5600 is re-measured with `bytx bench` against the 2.25 baseline.
 
 **R1.6 `bytx remove <id>`.**
@@ -121,13 +121,13 @@ Port `scripts/redo_video.py` into the CLI with the same behaviour. A dry run by 
 **R1.7 CI and release.**
 GitHub Actions run `pytest` and `ruff check` on `windows-latest` and `ubuntu-latest` for every push and PR. A `v*` tag builds and publishes to PyPI through trusted publishing (no stored token).
 - [ ] Tagging `v0.2.0` produces a PyPI release that `uv tool install bytx-transcribe` installs.
-- [ ] A failing test blocks publishing.
+- [ ] A failing test blocks publishing. (Configured: the publish job needs every test and install job. It first runs on the `v0.2.0` tag.)
 
 **R1.8 Docs and repo cleanup.**
 - README: install (`uv tool install bytx-transcribe` / `"bytx-transcribe[gpu]"`), the data folder and `BYTX_HOME`, Ollama as optional, measured CPU speed with T5e's retry caveat rather than a universal 2.25× expectation, macOS CPU-only, a Linux GPU `LD_LIBRARY_PATH` note marked community-tested, the glossary format, and a responsible-use note (respect copyright and platform terms).
 - `CLAUDE.md` and `docs/SOP-video-transcription.md` are rewritten for the installed `bytx`: no `env.ps1`, no `uv run`, and `bytx remove` replaces the redo script.
 - `env.ps1`, `urls.txt` and `glossary.txt` (personal) leave the repo.
-- [ ] A README-only walkthrough on a fresh machine reaches a transcript.
+- [x] A README-only walkthrough on a fresh machine reaches a transcript.
 
 ### Release 1, P1
 
@@ -220,20 +220,22 @@ No telemetry, so only public counters and release checklists are used.
 | Do Linux GPU installs find the pip CUDA libraries without `LD_LIBRARY_PATH`? There's no Linux GPU machine to test on. | Community / engineering | No (documented as community-tested) |
 | During the maintainer migration, reuse the existing local `models/` (3 GB) or download again from Hugging Face? | Engineering | Decided: `bytx setup` downloads from the Hub; T11 not done |
 | Responsible-use wording in the README. | Maintainer | Approved as written 2026-11-06 |
-| Measured first-time download total (plain, `[gpu]`, with Ollama) for the README. | Engineering | Partial Windows wheel/model/GPU measurements below; all-in totals and Ollama still pending |
+| Measured first-time download total (plain, `[gpu]`, with Ollama) for the README. | Engineering | Answered 2026-12-26: about 3.5 GB, about 5 GB, and 4.5 GB more for the Ollama models; table below |
 | Which multilingual checkpoint/profile preserves both scripts on the library's code-switched audio? | Engineering, with bilingual reference review | Blocks the §12 product path; answer with BT11/BT12 measurements |
 
-T10 pre-release size observations (2026-11-06, isolated Windows wheel installs,
-**not** fresh-VM or PyPI results): the plain CPU-only install resolved 48 packages
-and no `nvidia-*` distributions; its model snapshots occupy 1,531,332,891 bytes
-(Bangla) + 1,621,669,956 bytes (English) = **3,153,002,847 bytes**. The `[gpu]`
-install resolved 51 packages, with three additional CUDA wheel downloads of
-527.5 MiB cublas, 661.2 MiB cudnn and 72.9 MiB nvrtc (**1,261.6 MiB** in uv's
-rounded per-wheel figures). These snapshot sizes and displayed wheel sizes are
-not a complete measurement of network traffic for the Python, uv, Ollama and
-platform-specific installations. Ollama was absent and its model downloads were
-not measured. Keep the first-time all-in totals open until the fresh-machine
-walkthroughs; see the dated log.
+First-time downloads, measured 2026-12-26 on GitHub's hosted machines
+([run 51969176296](https://github.com/hades874/bytx/actions/runs/51969176296) and
+[run 51927061693](https://github.com/hades874/bytx/actions/runs/51927061693)) as the bytes the network interface
+received during each step:
+
+| Step | Windows | Ubuntu | macOS |
+|---|---|---|---|
+| uv | 16 MB | 18 MB | 16 MB |
+| bytx and its Python, plain | 181 MB | 222–231 MB | 151 MB |
+| bytx and its Python, `[gpu]` | 1.52 GB | 1.68 GB | — |
+| `bytx setup`, no Ollama (files: Bangla 1.53 GB, English 1.62 GB) | 3.17–3.24 GB | 3.15–3.28 GB | 3.28 GB |
+| Ollama itself | not measured | 1.77 GB | not measured |
+| Ollama's two models (`bge-m3`, `gemma3:4b`) | not measured | 4.5 GB | not measured |
 
 ## 10. Phasing and dependencies
 

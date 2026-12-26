@@ -26,9 +26,9 @@ Last updated 2026-12-26. One row per open item; a task gets its own row once it 
 | T5e Temperature retries on Bangla speech | Shipped setting measured; differences from the old setting are about the size of the old setting's own run-to-run variation | Maintainer: listen to four short clips (about a minute) and accept or reject |
 | Responsible-use wording in the README | Approved by maintainer 2026-11-06 | — |
 | `docs/README.bn.md` | Native-speaker review approved by maintainer 2026-11-06 | — |
-| T10 Release `0.2.0` | In progress: isolated Windows wheel-install check started 2026-11-06; no version bump, tag or publication | Fresh Windows/Ubuntu/macOS transcript checks, measured download totals, green CI and merge |
+| T10 Release `0.2.0` | Ready: version bumped, every pre-publish check passes | Maintainer: T5e listening check, then go-ahead to merge, tag and publish |
 | T11 Maintainer migration | Not started; can start now as an editable install (T8 is done) | Maintainer |
-| U1–U13 Release `0.3.0` | Not started | T10 |
+| U1–U13 Release `0.3.0` | U1–U9 built on branch `web-ui`, U10–U12 on `windows-installer`; neither is merged or reviewed by the maintainer | T10, then review, a check on a real PC (SmartScreen, double-click) and Bangla wording |
 | B0–B6 Code-switched speech | Evaluation tools built on branch `bilingual-bench` (not in `0.2.0`); see the [separate plan](PLAN-bilingual-transcription.md) | A quick look at full `large-v3`, then the maintainer's reference policy and corpus |
 
 ## Settled design
@@ -408,43 +408,31 @@ Known and left alone: only English view counts are recognised; on some reels the
 ### T10. Release `0.2.0` (Maintainer + engineering)
 - [ ] Done · **Needs:** T6, T7, T8, plus the PyPI pending publisher (registered 2026-11-06)
 
-**Check matrix (2026-11-06):** A local isolated Windows wheel install is a
-preflight, **not** the required fresh-VM check. CI's existing macOS smoke test
-only runs `bytx --help` and `bytx status`, not a real transcript. Record each
-fresh OS walkthrough separately in the dated log, including the exact install
-source, data/cache isolation, download totals and an inspected transcript.
+**Check matrix (2026-12-26).** The "fresh machine" is a GitHub-hosted runner with
+ffmpeg, Deno and the runner's own Python kept off PATH and empty bytx, uv and
+model folders, running the README's commands
+([`fresh-install.yml`](../.github/workflows/fresh-install.yml)). It is not a
+person at a new PC. YouTube refuses these machines' addresses, so they
+transcribe two public Facebook videos, one Bangla (7:12) and one English (1:05).
 
 | Check | State |
 |---|---|
-| Windows: isolated current wheel, plain CPU, empty data/cache | Wheel install and model setup pass; real transcript pending (see dated log) |
-| Windows: isolated current wheel with `[gpu]` | Install and `doctor` load both models on CUDA float16; not a fresh-VM check |
-| Windows: fresh VM following README through a transcript | Pending |
-| Ubuntu: fresh VM following README through a transcript | Pending |
-| macOS: fresh VM following README through a transcript | Pending |
-| First-time plain, `[gpu]` and optional Ollama download totals | Partial Windows wheel/model/GPU measurements; full totals and Ollama pending |
-| Responsible-use wording | Approved by maintainer 2026-11-06 |
-| Bangla quick-start review | Maintainer confirmed native-speaker approval 2026-11-06 |
-| Branch CI, PR to `master`, merge, version `0.2.0`, tag, trusted publish, PyPI install verification | Not started; **do not tag before the checks above** |
-
-**Fresh-machine transcript evidence to collect:** on each OS, use a clean
-Python/uv tool environment and empty `BYTX_HOME`/`HF_HOME`; follow the README
-from a directory outside the checkout, recording the install source, package
-and model download sizes, `setup`/`doctor` output, and whether ffmpeg or system
-Deno was present. Add a public video with an explicit `--lang bn|en`, run it,
-then read the beginning and middle of `bytx show`, inspect `list`, `quality`,
-export, keyword search, and the ledger/readable-copy paths. With Ollama absent,
-`transcribed` plus working exports is a pass; a missing summary is not a failure.
-Record a platform bot/login wall as a blocked download, not a successful ASR
-test; do not use personal browser cookies to manufacture a clean-install pass.
-The staged local wheel can check pre-publication behavior, but after publishing
-repeat a clean `uv tool install bytx-transcribe` from PyPI to verify the release.
+| Windows, Ubuntu, macOS: README install through a transcript, on the CPU | Pass, release code, [run 51969176296](https://github.com/hades874/bytx/actions/runs/51969176296) |
+| Windows, Ubuntu: `[gpu]` installs; Ubuntu loads the CUDA libraries with the README's command | Pass, same run (these machines have no GPU) |
+| Windows with an RTX 4070: `[gpu]` runs `cuda/float16` | Pass 2026-11-06 |
+| Ollama without a GPU: stopped, then started; summary, semantic search, `ask` | Pass, same run |
+| YouTube with ffmpeg and Deno off PATH, speech recognition forced | Pass 2026-12-26 on the maintainer's PC (`jNQXAC9IVRw`, 0:19) |
+| First-time download totals | Measured; README and PRD §9 |
+| Responsible-use wording; Bangla quick-start review | Approved by maintainer 2026-11-06 |
+| Version `0.2.0`, release notices removed | Done on `distribution` |
+| T5e listening check; merge to `master`, tag, publish, install from PyPI | Waiting for the maintainer |
 
 **Do:**
 - Run the fresh-VM checklist on Windows, Ubuntu and macOS (CPU), following only the README, to a transcript. Record the measured first-time download sizes (plain, `[gpu]`, with Ollama) in the README and PRD §9.
 - In the release commit (before tagging), replace the dated pre-release install notices in both READMEs and the SOP with the instructions validated by the wheel/fresh-machine checks; do not leave the current "not yet published" warning in the tagged README.
 - Open a PR from `distribution` to `master` and merge it once CI is green, so the release and the README GitHub shows come from `master`.
-- On `master`, bump `pyproject.toml` to `0.2.0` **and update `uv.lock`** (`uv lock`), so CI's `uv sync --locked` does not fail. Run tests/lint and confirm green CI on the exact release commit, then tag and push `v0.2.0`.
-- After the trusted-publish job succeeds, verify `uv tool install --python 3.12 bytx-transcribe` obtains `0.2.0` from PyPI in a clean tool environment, and record the result in the dated log.
+- The version bump (`pyproject.toml` and `uv.lock`) is part of that PR. Once CI is green on the merge commit, tag it `v0.2.0` and push the tag.
+- After the publish job succeeds, run the **Fresh install** workflow with `source: pypi`, and record the result in the dated log.
 
 **Done when:** `uv tool install bytx-transcribe` installs 0.2.0 from PyPI.
 

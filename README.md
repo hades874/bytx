@@ -54,8 +54,7 @@ bytx doctor                                # checks everything is ready
 bytx add "https://www.youtube.com/watch?v=XXXXXXXXXXX" --lang bn --run
 ```
 
-What a first install downloads, measured on fresh Windows and Linux machines
-(2026-12-26):
+What a first install downloads, measured on fresh machines (2026-12-26):
 
 | Step | Download |
 |---|---|
@@ -64,7 +63,7 @@ What a first install downloads, measured on fresh Windows and Linux machines
 | `bytx setup`: the Bangla (1.5 GB) and English (1.6 GB) speech models | 3.2 GB |
 | `bytx setup` with [Ollama][ollama] running: its two models | 4.5 GB more |
 
-So about 3.4 GB without a GPU and 4.8 GB with one. Ollama is a separate,
+So about 3.5 GB in all without a GPU, and 5 GB with one. Ollama is a separate,
 optional install; without it, setup skips its models.
 
 Upgrade with `uv tool upgrade bytx-transcribe`. Your library and settings are kept.
@@ -87,6 +86,7 @@ seconds. `bytx doctor` tells you if you have an NVIDIA GPU that the CPU-only
 install isn't using.
 
 - **macOS:** CPU only (there is no CUDA on macOS).
+- **Windows on ARM:** not supported; Deno, which YouTube downloads need, has no build for it.
 - **Linux with an NVIDIA GPU** (community-tested): if transcription falls
   back to the CPU with a `libcublas`/`libcudnn` error, point the loader at the
   CUDA libraries the `gpu` extra installed:
