@@ -391,7 +391,8 @@ def test_doctor_gives_no_gpu_tip_when_the_gpu_version_is_installed(config_path, 
 def test_doctor_shows_the_data_folder_and_whether_settings_exist(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
     with_file = runner.invoke(cli.app, ["doctor", "--config", config_path]).output
-    defaults = runner.invoke(cli.app, ["doctor"]).output  # BYTX_HOME has no config.toml
+    # BYTX_HOME has no config.toml; a long path wraps the line, so join the words again.
+    defaults = " ".join(runner.invoke(cli.app, ["doctor"]).output.split())
     assert "Data folder:" in with_file and "using the defaults" not in with_file
     assert "using the defaults" in defaults
 
