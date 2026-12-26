@@ -52,6 +52,28 @@ jobs:
           bytx status
           test -f "$BYTX_HOME/data/library.db"
 
+  # On every push, so an install script that no longer parses or compiles shows
+  # up before release day. The release job attaches the setup.exe a tag built.
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 parses in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $script = "$pwd\installer\install.ps1"
+          if ("$(Get-Content $script -Encoding Byte -TotalCount 3)" -ne '239 187 191') { throw 'The UTF-8 BOM is gone' }
+          $errors = $null
+          [void][Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)
+          if ($errors) { throw "$errors" }
+      - name: Build setup.exe
+        shell: powershell
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /O. installer\setup.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: setup.exe
+
   # A v* tag publishes to PyPI through trusted publishing (no stored token),
   # only after every test and smoke job passed.
   publish:
@@ -69,3 +91,22 @@ jobs:
         run: test "${GITHUB_REF_NAME#v}" = "$(uv version --short)"
       - run: uv build
       - run: uv publish
+
+  # Only once PyPI has the version, because setup.exe installs bytx from there.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Attach setup.exe to the GitHub Release
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" setup.exe --clobber

@@ -1,0 +1,39 @@
+# TEMPORARY: runs the real setup.exe on fresh runners. Not for the final branch.
+name: Installer test
+on:
+  push:
+    branches: [windows-installer]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - shell: powershell
+        run: |
+          uv build --wheel --out-dir out
+          uv version 0.1.1
+          uv build --wheel --out-dir out
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Oout installer\setup.iss
+          Copy-Item installer\install.ps1, .github\tmp-installer\*.ps1 out
+          dir out
+      - uses: actions/upload-artifact@v4
+        with: { name: test-files, path: out }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [e2e, failures, bangla-user, ollama, gpu, ui]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: test-files, path: 'C:\t' }
+      - shell: powershell
+        run: C:\t\test.ps1 ${{ matrix.case }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'logs-${{ matrix.case }}', path: 'C:\t\logs', if-no-files-found: ignore }
