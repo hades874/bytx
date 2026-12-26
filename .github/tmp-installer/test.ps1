@@ -131,11 +131,9 @@ switch ($Case) {
         Assert ($p.ExitCode -eq 0) "everything works for a user called $name"
     }
     'arm' {
-        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-        $p = Start-Process C:\t\bytx-setup.exe '/LANG=bn' -PassThru; Start-Sleep 12
-        $bmp = New-Object Drawing.Bitmap 1024, 768; [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$logs\arm.png")
-        Get-Process *setup* | Stop-Process -Force
-        Assert ((Invoke-Setup arm "/PACKAGE=$v0") -ne 0) 'refused on Arm'
+        $p = Start-Process C:\t\bytx-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$logs\arm.log" -PassThru; $null = $p.Handle
+        $p.WaitForExit(); Assert ($p.ExitCode -eq 1) 'refused on Arm: exits 1'
+        Assert ((Get-Content "$logs\arm.log" -Raw -Encoding UTF8) -match 'ARM প্রসেসরে চলে না') 'the Bangla reason is shown'
         Assert (-not (Test-Path "$bin\uv.exe")) 'nothing was installed'
     }
     'as-user' {
@@ -180,11 +178,12 @@ switch ($Case) {
         Push-Button 'ইনস্টল করুন'; Wait-Log 'was not installed'; Start-Sleep 4; Save-Screen 4-failed
         Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "failed setup, exit $($p.ExitCode)"; Assert ($p.ExitCode -ne 0) 'a failed setup never reports success'
         # The user closes the black window halfway.
-        $w = Add-Type -PassThru -Name C -Namespace T -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
         $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
         Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'; Start-Sleep 5
-        $h = $w::FindWindow('CASCADIA_HOSTING_WINDOW_CLASS', 'Administrator: Windows PowerShell'); "black window $h"; Assert ($h -ne 0) 'found the black window'
-        [void]$w::PostMessage($h, 0x10, 0, 0); Start-Sleep 5; Save-Screen 4b-closed
+        $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'CASCADIA_HOSTING_WINDOW_CLASS'
+        $win = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $c) | Where-Object { $_.Current.Name -notlike '*GitHub*' }
+        "black window: $($win.Current.Name)"; Assert $win 'found the black window'
+        $win.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep 5; Save-Screen 4b-closed
         Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 7) 'closing the black window is reported as a failure'
         # Success.
         Remove-Item "$env:TEMP\bytx-install.log"

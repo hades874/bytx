@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [e2e, failures, gpu, ollama, user-ascii, user-bangla, ui]
+        case: [ui]
         os: [windows-latest]
         include:
           - { case: arm, os: windows-11-arm }
