@@ -25,21 +25,17 @@ function Update-Path {
         [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
-# In its own process, because these scripts can `exit`. Older Windows 10 doesn't offer TLS 1.2 unasked.
-function Invoke-WebInstaller([string]$Url) {
-    powershell -NoProfile -ExecutionPolicy Bypass -Command `
-        "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm $Url -ErrorAction Stop | iex"
-    if ($LASTEXITCODE -ne 0) { throw "$Url failed (exit code $LASTEXITCODE)" }
-    Update-Path
-}
-
 try {
     # Upgrading files that are in use would leave a half-installed bytx.
     if (Get-Process bytx -ErrorAction SilentlyContinue) { throw 'bytx is running. Close its window first.' }
 
     Update-Path
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-        Invoke-WebInstaller 'https://astral.sh/uv/install.ps1'
+        # In its own process, because this script calls `exit` when it fails.
+        powershell -NoProfile -ExecutionPolicy Bypass -Command `
+            "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm https://astral.sh/uv/install.ps1 | iex"
+        if ($LASTEXITCODE -ne 0) { throw "Installing uv failed (exit code $LASTEXITCODE)" }
+        Update-Path
     }
 
     $spec = $Package
@@ -52,18 +48,22 @@ try {
 
     if ($WithOllama) {
         if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
-            Invoke-WebInstaller 'https://ollama.com/install.ps1'
+            # Downloads OllamaSetup.exe, checks its signature and runs it silently.
+            [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+            irm https://ollama.com/install.ps1 | iex
+            Update-Path
         }
         # `ollama list` starts Ollama if needed. `bytx setup` skips the Q&A models while it isn't answering.
         foreach ($try in 1..12) {
-            ollama list
+            ollama list | Out-Null
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep 5
         }
         if ($LASTEXITCODE -ne 0) { throw 'Ollama did not start' }
     }
 
-    & $bytx setup
+    # The pipe puts its messages in the log; the download progress still goes straight to the window.
+    & $bytx setup | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "bytx setup failed (exit code $LASTEXITCODE)" }
 
     # Not WScript.Shell: it can't store a path with Bangla letters. This API edits a file that exists.

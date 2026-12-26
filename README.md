@@ -14,7 +14,8 @@ respective platforms; inference and your library remain local.
 [fw]: https://github.com/SYSTRAN/faster-whisper
 [ollama]: https://ollama.com
 
-**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](docs/README.bn.md)
+**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](docs/README.bn.md) ·
+[টার্মিনাল ছাড়া উইন্ডোজে ইনস্টল (Windows installer, arrives with 0.3.0)](docs/quickstart.bn.md)
 
 ## Features
 

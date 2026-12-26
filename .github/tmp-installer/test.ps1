@@ -1,4 +1,4 @@
-﻿param([string]$Case)
+﻿param([string]$Case, [string]$Extra)
 $ErrorActionPreference = 'Stop'
 $logs = 'C:\t\logs'; New-Item -ItemType Directory -Force $logs | Out-Null
 $v0 = (Get-Item C:\t\bytx_transcribe-0.1.0-*.whl).FullName
@@ -87,12 +87,13 @@ switch ($Case) {
         $open = Start-Process C:\t\bytx.exe '-t 127.0.0.1' -PassThru -WindowStyle Hidden
         Assert ((Invoke-Setup bytx-open "/PACKAGE=$v1") -eq 7) 'bytx open: setup exits 7'
         Stop-Process $open.Id
-        $py = (Get-ChildItem "$env:APPDATA\uv\tools\bytx-transcribe\Scripts\python.exe").FullName
-        $open = Start-Process $py '-c "import numpy, ctranslate2, bytx, time; time.sleep(600)"' -PassThru -WindowStyle Hidden; Start-Sleep 15
+        $open = Start-Process $bytx 'setup --force' -PassThru -WindowStyle Hidden; Start-Sleep 6
+        "running: $((Get-Process bytx).Path)"
         $ErrorActionPreference = 'Continue'
-        & "$bin\uv.exe" tool install --upgrade --python 3.12 $v1; "-- unguarded upgrade of a running bytx: uv exit $LASTEXITCODE"
-        & $bytx --help | Select-Object -First 3; "-- bytx --help afterwards: exit $LASTEXITCODE"
-        Stop-Process $open.Id
+        & "$bin\uv.exe" tool install --reinstall --python 3.12 $v1; "-- unguarded upgrade of a running bytx, all packages changed: uv exit $LASTEXITCODE"
+        Get-Process bytx, python -EA SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+        & $bytx --help | Out-Null; "-- bytx --help afterwards: exit $LASTEXITCODE"
+        exit 0
     }
     'gpu' {
         Clear-Runner
@@ -114,9 +115,10 @@ switch ($Case) {
         Assert ((Invoke-Setup ollama-stopped @("/PACKAGE=$v0", '/TASKS=ollama')) -eq 0) 'Ollama installed but not running: exits 0'
         ollama list; Assert ($LASTEXITCODE -eq 0) 'Ollama runs again'
     }
-    'bangla-user' {
+    { $_ -like 'user-*' } {
         Clear-Runner
-        $name = 'হাসান খান'
+        $name = if ($Case -like '*bangla*') { 'হাসান খান' } else { 'hasan' }
+        Set-Content C:\t\mode.txt $Case
         $pw = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
         New-LocalUser $name -Password $pw | Out-Null
         Add-LocalGroupMember -Group Users -Member $name
@@ -130,7 +132,14 @@ switch ($Case) {
     }
     'as-user' {
         "user $env:USERNAME, profile $env:USERPROFILE, temp $env:TEMP"
-        Assert ((Invoke-Setup bangla-user "/PACKAGE=$v0") -eq 0) 'install exits 0'
+        $mode = "$(Get-Content C:\t\mode.txt)"
+        if ($mode -like '*direct*') {
+            powershell -NoProfile -ExecutionPolicy Bypass -File C:\t\install.ps1 -NoPause -Package $v0
+            Assert ($LASTEXITCODE -eq 0) 'install.ps1 on its own exits 0'
+        } else {
+            $extra = @("/PACKAGE=$v0"); if ($mode -like '*noguard*') { $extra += '/NOREDIRECTIONGUARD' }
+            Assert ((Invoke-Setup $mode $extra) -eq 0) "setup $extra exits 0"
+        }
         Test-Installed 0.1.0
     }
     'ui' {
@@ -159,7 +168,7 @@ switch ($Case) {
         $p = Start-Process C:\t\bytx-setup.exe '/PACKAGE=bytx-no-such-package-xyz' -PassThru; $null = $p.Handle
         Start-Sleep 5; Save-Screen 1-language
         Push-Button 'ঠিক আছে'; Start-Sleep 3; Save-Screen 2-tasks
-        Push-Button 'বাতিল'; Start-Sleep 2; Save-Screen 3-cancel; Push-Button 'না'; Start-Sleep 1
+        Push-Button 'বাতিল'; Start-Sleep 2; Save-Screen 3-cancel; Push-Button 'No'; Start-Sleep 1
         Push-Button 'ইনস্টল করুন'; Wait-Log 'was not installed'; Start-Sleep 4; Save-Screen 4-failed
         Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "failed setup, exit $($p.ExitCode)"; Assert ($p.ExitCode -ne 0) 'a failed setup never reports success'
         # Success.

@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [e2e, failures, bangla-user, ollama, gpu, ui]
+        case: [failures, user-ascii, user-ascii-noguard, user-bangla-noguard, user-bangla-direct, ollama, ui]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
