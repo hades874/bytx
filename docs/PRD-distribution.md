@@ -319,12 +319,22 @@ Measured 2026-11-06 (T5e, provisional Bangla retry setting):
 - The maintainer accepted existing transcripts as a regression baseline but no
   independent human-corrected reference was prepared. WER above measures a
   difference from ASR output, **not** recognition accuracy. The four changed
-  words still need a bilingual listener to check against the audio; neither
+  spans still need a Bangla-speaking listener to check against the audio; neither
   this comparison nor a clean `quality` result proves there was no loss.
   CPU output differs somewhat from GPU output because compute types differ;
   their cross-device WER is not an accuracy result. The slow CPU clip is now
   roughly twice the RTF of the two controls rather than seven times, so T5e's
   original "about the speed of the other two" target is not conclusively met.
+
+Measured 2026-12-26 (T5e, repeat runs):
+- Temperature retries sample at random, so the same setting gives slightly
+  different text each time it retries. On `f0XPHjhsaKA` 1:00–4:00 (GPU, float16)
+  two runs of the old schedule differed from each other in 3 spans; three runs of
+  the shipped `[0.0, 0.2]` differed from the old runs in 1–6 spans (2–8 words of
+  about 568). Most are spelling variants; no phrase went missing. This replaces
+  the single-run "four changed spans" above as the better estimate. It is still a
+  comparison of ASR outputs, not an accuracy score. No timings were taken: another
+  program was using the GPU.
 
 ## 12. Bangla/English code-switched transcription
 

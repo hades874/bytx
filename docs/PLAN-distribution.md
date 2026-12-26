@@ -18,15 +18,12 @@ The PRD says *what* and *why*. This file splits it into tasks that are each abou
 
 ## Status
 
-Last updated 2026-11-06. One row per open item; a task gets its own row once it starts.
+Last updated 2026-12-26. One row per open item; a task gets its own row once it starts.
 
 | Item | State | Waiting on |
 |---|---|---|
-| S0, T1a–T5d, T6, T7, T8, T9, R1 review fixes | Done | — |
-| T5e Temperature retries on Bangla speech | In progress: short Bangla-only retry schedule selected; GPU/CPU clips measured; no independent accuracy gate | Manual review of changed words against audio or corrected references before claiming no accuracy loss |
-| `fetch.download_audio` returns a path when yt-dlp failed to download (`ignoreerrors`); the run then fails with "file not found" | Found 2026-10-25, not scheduled | Maintainer: schedule it |
-| The CPU fallback warning says "requested cuda" when the config asked for `cpu` | Found 2026-10-25, not scheduled | Maintainer: schedule it |
-| Facebook titles from yt-dlp start with "13K views · 131 reactions \| " and end with " \| " and the uploader's name; the prefix reaches export folder names, `INDEX.md` and summary headings | Found 2026-11-03, not scheduled | Maintainer: schedule it |
+| S0, T1a–T5d, T6, T7, T8, T9, R1 review fixes, R1 bug fixes | Done | — |
+| T5e Temperature retries on Bangla speech | Shipped setting measured; differences from the old setting are about the size of the old setting's own run-to-run variation | Maintainer: listen to four short clips (about a minute) and accept or reject |
 | Responsible-use wording in the README | Approved by maintainer 2026-11-06 | — |
 | `docs/README.bn.md` | Native-speaker review approved by maintainer 2026-11-06 | — |
 | T10 Release `0.2.0` | In progress: isolated Windows wheel-install check started 2026-11-06; no version bump, tag or publication | Fresh Windows/Ubuntu/macOS transcript checks, measured download totals, green CI and merge |
@@ -297,17 +294,26 @@ no independently corrected reference or audio review of the changed words
 exists. Keep T5e open until that gap and the remaining 2× slow-clip cost are
 accepted or resolved. See PRD §11 and the dated log for conditions.
 
-**Remaining accuracy review:** compare the four changed short word spans of
-`f0XPHjhsaKA` (1:00–4:00) against the audio with a Bangla-speaking listener.
-The baseline and candidate hypotheses are in the scratch directory recorded in
-the dated log; preserve copies outside that temporary directory if needed for
-later review. The accepted old ASR output is a regression baseline, not a
-human-checked reference. If independent scoring is desired, prepare UTF-8
-transcripts of `f0XPHjhsaKA` and `UkLJpcuJOIA` (1:00–4:00), checked against
-the audio; keep them outside the repo/personal library unless redistribution is
-approved. `bytx bench --ref` uses raw jiwer WER/CER, and `bench --clip` needs
-ffmpeg on PATH. The shipped `[0.0, 0.2]` setting is in `defaults.toml`; do not
-describe these output-difference scores as an accuracy result.
+**Repeat runs (2026-12-26).** Retries above temperature 0 sample at random, so
+one run per setting can't separate the setting's effect from chance. Five GPU
+runs of `f0XPHjhsaKA` 1:00–4:00 (old schedule twice, new one three times):
+
+| Compared | Differing spans (words) |
+|---|---|
+| old against old | 3 (3) |
+| new against new | 2–5 (3–6) |
+| old against new | 1–6 (2–8) |
+
+Most are spelling variants (ওগুলো/ওগুলা). Two are worth hearing: "but
+eventually", which both settings misspell in their own way in every run, and
+"আয়ারল্যান্ডেও তো", which one new run of three garbled. No phrase went missing in
+any run. The four differing November spans came from one run of each setting, so
+part of that count was chance.
+
+**Remaining:** a Bangla speaker listens to the four short clips and accepts or
+rejects the setting. The maintainer has them locally (they are someone else's
+audio, so not in the repo). Independent scoring would still need human-checked
+references of two clips; without them, don't call any of this an accuracy score.
 
 **Files:** `src/bytx/transcribe.py` (`_decode_clip`, line 432), `src/bytx/defaults.toml`, `src/bytx/config.py`, `tests/test_transcribe.py`, `README.md` (CPU speed), PRD §11.
 
@@ -316,7 +322,7 @@ describe these output-difference scores as an accuracy result.
 **Do:**
 - The chosen short retry schedule, its per-model config key and the CPU/GPU timings are recorded above and in PRD §11. Do not select another default from text-difference scores alone.
 - Review the changed spans against audio, or score baseline and candidate against an independently corrected reference before claiming no loss of accuracy.
-- Decide whether the remaining slow-clip CPU cost is acceptable for this release.
+- The remaining slow-clip cost (2.35× on the CPU) is stated in the README rather than hidden in an average.
 - Note: `_decode_range` checks the token limit after `collapse_repeated_ngrams`, so a clip that loops up to the cap is never re-split. Decide whether that matters once the retries are settled.
 
 **Done when:** `f0XPHjhsaKA`'s clip transcribes at about the speed of the other two with no loss of accuracy against the reference, and the README states a measured CPU figure.
@@ -360,6 +366,16 @@ Fixes from reviewing the release 1 code:
 - The install commands (README, `docs/README.bn.md`, the `doctor` GPU tip) pin `--python 3.12`, as the CI smoke job does.
 
 **Tests:** one or more per fix in `test_config.py`, `test_models.py`, `test_ledger.py` and `test_cli.py`. Full suite: 547 passed, ruff clean.
+
+### R1 bug fixes
+- [x] Done (2026-12-26) · **PRD:** R1.5
+
+- A failed download or metadata fetch reports yt-dlp's own reason. `ignoreerrors` now applies only to playlist and channel expansion; elsewhere it hid the error, and the run failed later with "file not found". Downloads also set `fixup = never`, so an optional ffmpeg repair can't fail a good download.
+- The ASR device warning appears only for a real fallback, and says why. `device = "cpu"`, and `auto` without the `gpu` extra, expect the CPU.
+- Facebook titles lose their "13K views · 131 reactions | " prefix and " | <uploader>" suffix when they are fetched. Existing rows keep their titles.
+- Tests never see the real Hugging Face cache. A `doctor` test on the default settings used to load the real models onto the GPU on a machine that had them.
+
+Known and left alone: only English view counts are recognised; on some reels the uploader name is itself the raw title; Facebook posts holding several videos are still unsupported.
 
 ## Release 1: maintainer-gated
 

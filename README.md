@@ -79,16 +79,12 @@ says so. Install Ollama later, run `bytx setup` to pull its models, then
 
 ### Speed
 
-Speed varies substantially with speech density and decoder retries. With the
-current Bangla retry setting, three measured 3-minute excerpts took **0.87×,
-1.16× and 2.35×** their audio length on a Ryzen 5 5600 (6 CPU threads, int8),
-excluding model load. The slow clip previously took 7.38–7.91× with the longer
-retry schedule. This is a small sample, not a guarantee for other videos or
-laptops. The faster setting preserved two clips word-for-word and changed four
-short word spans in the slow one relative to the earlier ASR output; independent
-human-corrected accuracy scoring remains open ([T5e](docs/PLAN-distribution.md#t5e-temperature-retries-on-bangla-speech)).
-GPU transcription is often faster, but retries also affect it. `bytx doctor`
-tells you if the CPU-only install is missing an available NVIDIA GPU.
+On a CPU, expect roughly **1 to 2.5 times the video's length**: three
+3-minute excerpts took 0.87×, 1.16× and 2.35× on a 6-core desktop CPU (Ryzen
+5 5600), not counting the model load. Fast, dense speech is the slow case,
+and laptops are slower. On an RTX 4070 the same excerpts took 17, 22 and 46
+seconds. `bytx doctor` tells you if you have an NVIDIA GPU that the CPU-only
+install isn't using.
 
 - **macOS:** CPU only (there is no CUDA on macOS).
 - **Linux with an NVIDIA GPU** (community-tested): if transcription falls
