@@ -13,6 +13,8 @@ on:
         type: choice
         options: [wheel, pypi]
         default: wheel
+  push: # temporary, only on this test branch
+    branches: [t10-fresh-install]
 
 permissions:
   contents: read

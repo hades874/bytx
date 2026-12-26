@@ -302,7 +302,6 @@ src/bytx/
   cuda_dll.py     Windows CUDA/cuDNN DLL path fix
 scripts/
   convert_model.py   maintainer tool: Hugging Face Whisper -> CTranslate2
-  seed_transcript.py   maintainer tool: a made-up transcript for checking the Ollama features
 tests/               offline pytest suite (no GPU/network required)
 ```
 
