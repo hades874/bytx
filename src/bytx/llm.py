@@ -11,6 +11,9 @@ import httpx
 
 from .config import OllamaConfig
 
+# Seconds. Without a GPU, loading the model and summarizing ten minutes of Bangla takes minutes.
+_GENERATE_TIMEOUT = 1800.0
+
 
 class OllamaError(RuntimeError):
     pass
@@ -52,7 +55,9 @@ class OllamaClient:
     def embed(self, texts: list[str], model: str | None = None) -> list[list[float]]:
         model = model or self.cfg.embed_model
         try:
-            resp = self._client.post("/api/embed", json={"model": model, "input": texts})
+            resp = self._client.post(
+                "/api/embed", json={"model": model, "input": texts}, timeout=_GENERATE_TIMEOUT
+            )
             resp.raise_for_status()
         except httpx.HTTPError as exc:
             raise OllamaError(f"Embedding request failed (model={model}): {exc}") from exc
@@ -77,6 +82,7 @@ class OllamaClient:
             resp = self._client.post(
                 "/api/chat",
                 json={"model": model, "messages": messages, "stream": False, "options": options},
+                timeout=_GENERATE_TIMEOUT,
             )
             resp.raise_for_status()
         except httpx.HTTPError as exc:
