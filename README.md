@@ -1,6 +1,6 @@
 # bytx
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/hades874/bytx/blob/master/LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#install)
 
@@ -14,7 +14,7 @@ respective platforms; inference and your library remain local.
 [fw]: https://github.com/SYSTRAN/faster-whisper
 [ollama]: https://ollama.com
 
-**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](docs/README.bn.md)
+**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](https://github.com/hades874/bytx/blob/master/docs/README.bn.md)
 
 ## Features
 
@@ -177,7 +177,7 @@ The speech models are not stored there: they live in the Hugging Face cache
 ## Configuration
 
 bytx ships with sensible defaults
-([`src/bytx/defaults.toml`](src/bytx/defaults.toml), with comments on every
+([`src/bytx/defaults.toml`](https://github.com/hades874/bytx/blob/master/src/bytx/defaults.toml), with comments on every
 setting): which ASR model serves each language, VAD/decoding parameters,
 quality thresholds, Ollama models, retrieval chunk sizes and yt-dlp options.
 To change one, put just that setting in `config.toml` in your data folder.
@@ -250,7 +250,7 @@ assigned, so a video that switches languages mid-way comes out partly
 garbled; Hindi is not supported. **Mixed Bangla/English speech is not yet
 supported as a transcription mode.** `--lang auto` chooses one language for a
 whole video; it does not solve code-switching. A proposed opt-in mode is
-[specified separately](docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
+[specified separately](https://github.com/hades874/bytx/blob/master/docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
 but its `--bilingual` flag is not available or accuracy-validated yet.
 
 ### The glossary
@@ -335,4 +335,4 @@ Contributions and issues are welcome — open a PR or an issue.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/hades874/bytx/blob/master/LICENSE)
