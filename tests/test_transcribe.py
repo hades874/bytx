@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -265,6 +266,17 @@ def _patch_audio(monkeypatch, audio, vad_chunks=None):
     monkeypatch.setattr(transcribe, "decode_audio", lambda path, sampling_rate=SR: audio)
     if vad_chunks is not None:
         monkeypatch.setattr(transcribe, "get_speech_timestamps", lambda a, opts: vad_chunks)
+
+
+def test_decode_audio_reads_a_real_file(tmp_path):
+    # Every other test fakes decode_audio, so only this one notices a PyAV that faster-whisper can't use.
+    path = tmp_path / "silence.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SR)
+        wav.writeframes(bytes(2 * SR))
+    assert len(transcribe.decode_audio(str(path), sampling_rate=SR)) == pytest.approx(SR, rel=0.01)
 
 
 def test_transcribe_collapses_repeats_and_assigns_sequential_idx(tmp_path, monkeypatch):
