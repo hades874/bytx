@@ -15,6 +15,13 @@ import os
 import sys
 
 
+def gpu_extra_installed() -> bool:
+    try:
+        return importlib.util.find_spec("nvidia.cublas") is not None
+    except ModuleNotFoundError:  # no `nvidia` package at all
+        return False
+
+
 def ensure_cuda_dll_paths() -> list[str]:
     """Adds the bin/ directories of pip-installed nvidia-*-cu12 packages to
     the DLL search path. Returns the list of directories that were added

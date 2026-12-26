@@ -34,7 +34,7 @@ from faster_whisper.vad import VadOptions, get_speech_timestamps
 from . import glossary as glossary_mod
 from . import models, store
 from .config import AsrConfig, AsrModelConfig, Config
-from .cuda_dll import ensure_cuda_dll_paths
+from .cuda_dll import ensure_cuda_dll_paths, gpu_extra_installed
 
 logger = logging.getLogger(__name__)
 
@@ -244,6 +244,7 @@ class Transcriber:
 
         errors: list[str] = []
         requested = self.asr_cfg.compute_type
+        wanted: tuple[str, str] | None = None
         for device in self._candidate_devices():
             # The configured compute_type (e.g. float16) is a GPU-oriented
             # choice; only try it first on cuda. On cpu (or any other
@@ -253,6 +254,9 @@ class Transcriber:
                 chain = [requested] + [ct for ct in _FALLBACK_CHAIN.get(device, []) if ct != requested]
             else:
                 chain = list(_FALLBACK_CHAIN.get(device, [requested]))
+            # Under "auto" without the gpu extra, the CPU is expected, not a fallback.
+            if wanted is None or not gpu_extra_installed():
+                wanted = (device, chain[0])
             for compute_type in chain:
                 # CTranslate2 uses 4 CPU threads unless told; one per physical core is faster.
                 threads = {"cpu_threads": _physical_cores()} if device == "cpu" else {}
@@ -267,10 +271,10 @@ class Transcriber:
                 self._model = model
                 self._device = device
                 self._compute_type = compute_type
-                if (device, compute_type) != ("cuda", requested):
+                if (device, compute_type) != wanted:
                     logger.warning(
-                        "ASR using device=%s compute_type=%s (requested cuda/%s; see errors for why)",
-                        device, compute_type, requested,
+                        "ASR using device=%s compute_type=%s instead of %s/%s (%s)",
+                        device, compute_type, *wanted, "; ".join(errors),
                     )
                 return
         raise ModelLoadError(

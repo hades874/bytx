@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import importlib.util
 import logging
 import os
 import shutil
@@ -19,7 +18,7 @@ from rich.table import Table
 from . import compare as compare_module
 from . import export, fetch, langs, models, pipeline, platforms, quality, rag, store
 from .config import DEFAULT_CONFIG_FILENAME, Config, load_config
-from .cuda_dll import ensure_cuda_dll_paths
+from .cuda_dll import ensure_cuda_dll_paths, gpu_extra_installed
 from .llm import OllamaClient, OllamaError
 from .textio import configure_utf8_io
 
@@ -109,13 +108,6 @@ def _deno_path() -> str | None:
     return str(bundled) if bundled.is_file() else shutil.which("deno")
 
 
-def _gpu_extra_installed() -> bool:
-    try:
-        return importlib.util.find_spec("nvidia.cublas") is not None
-    except ModuleNotFoundError:  # no `nvidia` package at all
-        return False
-
-
 def _nvidia_gpu() -> str | None:
     """The first NVIDIA GPU nvidia-smi lists, if any."""
     if shutil.which("nvidia-smi") is None:
@@ -152,7 +144,7 @@ def doctor(config: str | None = _config_option) -> None:
         )
         ok = False
 
-    gpu_extra = _gpu_extra_installed()
+    gpu_extra = gpu_extra_installed()
     if not gpu_extra and (gpu := _nvidia_gpu()):
         console.print(
             f"[yellow]TIP[/yellow]  {escape(gpu)} found, but this bytx runs on the CPU. For much faster "
@@ -188,7 +180,7 @@ def doctor(config: str | None = _config_option) -> None:
             if gpu_extra and cfg.asr.device != "cpu" and (device, compute_type) != wanted:
                 console.print(
                     f"  [yellow]note:[/yellow] fell back from cuda/{cfg.asr.compute_type} "
-                    f"(see logs with -v for why)"
+                    f"(the warning above says why)"
                 )
             t.unload()
         except ModelLoadError as exc:

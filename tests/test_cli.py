@@ -372,7 +372,7 @@ class _NvidiaSmi:
 
 def test_doctor_suggests_the_gpu_version_for_an_unused_nvidia_gpu(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
-    monkeypatch.setattr(cli, "_gpu_extra_installed", lambda: False)
+    monkeypatch.setattr(cli, "gpu_extra_installed", lambda: False)
     monkeypatch.setattr(cli.shutil, "which", lambda tool: f"/bin/{tool}")
     monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: _NvidiaSmi())
     output = " ".join(runner.invoke(cli.app, ["doctor", "--config", config_path]).output.split())
@@ -381,7 +381,7 @@ def test_doctor_suggests_the_gpu_version_for_an_unused_nvidia_gpu(config_path, m
 
 def test_doctor_gives_no_gpu_tip_when_the_gpu_version_is_installed(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
-    monkeypatch.setattr(cli, "_gpu_extra_installed", lambda: True)
+    monkeypatch.setattr(cli, "gpu_extra_installed", lambda: True)
     monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: _NvidiaSmi())
     result = runner.invoke(cli.app, ["doctor", "--config", config_path])
     assert "bytx-transcribe[gpu]" not in result.output

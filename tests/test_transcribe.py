@@ -195,6 +195,36 @@ def test_falls_back_to_cpu_when_all_cuda_options_fail(tmp_path):
     assert t.compute_type in ("int8", "float32")
 
 
+_NO_CUDA = {("cuda", "float16"), ("cuda", "int8_float16"), ("cuda", "int8")}
+
+
+@pytest.mark.parametrize(
+    ("device", "gpu_extra", "broken", "expected"),
+    [
+        ("cpu", True, set(), None),
+        ("cpu", False, {("cpu", "int8")}, "device=cpu compute_type=float32 instead of cpu/int8"),
+        ("cuda", True, set(), None),
+        ("cuda", True, {("cuda", "float16")}, "device=cuda compute_type=int8_float16 instead of cuda/float16"),
+        ("auto", True, set(), None),
+        ("auto", True, _NO_CUDA, "device=cpu compute_type=int8 instead of cuda/float16"),
+        ("auto", False, _NO_CUDA, None),  # a CPU-only install: nothing went wrong
+        ("auto", False, _NO_CUDA | {("cpu", "int8")}, "device=cpu compute_type=float32 instead of cpu/int8"),
+        ("auto", False, {("cuda", "float16")}, "device=cuda compute_type=int8_float16 instead of cuda/float16"),
+    ],
+)
+def test_warns_only_when_the_model_loads_differently_than_configured(
+    tmp_path, monkeypatch, caplog, device, gpu_extra, broken, expected
+):
+    monkeypatch.setattr(transcribe, "gpu_extra_installed", lambda: gpu_extra)
+    _FakeWhisperModel.fail_on_construct = broken
+    _ = make_transcriber(tmp_path, device=device).device
+    if expected is None:
+        assert caplog.messages == []
+    else:
+        [message] = caplog.messages
+        assert expected in message and "cannot construct on" in message  # says why
+
+
 def test_raises_model_load_error_when_nothing_works(tmp_path):
     _FakeWhisperModel.fail_on_construct = {
         ("cuda", "float16"), ("cuda", "int8_float16"), ("cuda", "int8"),
