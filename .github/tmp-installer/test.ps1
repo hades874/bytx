@@ -11,7 +11,7 @@ function Assert($ok, $what) { if ($ok) { "PASS  $what" } else { throw "FAIL  $wh
 
 # A PC that has neither uv nor Python.
 function Clear-Runner {
-    Remove-Item -Recurse -Force C:\hostedtoolcache\windows\Python, HKLM:\SOFTWARE\Python, HKLM:\SOFTWARE\WOW6432Node\Python, HKCU:\Software\Python -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force C:\Windows\py.exe, C:\Windows\pyw.exe, C:\hostedtoolcache\windows\Python, HKLM:\SOFTWARE\Python, HKLM:\SOFTWARE\WOW6432Node\Python, HKCU:\Software\Python -ErrorAction SilentlyContinue
     foreach ($scope in 'Machine', 'User') {
         $p = [Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ -and $_ -notmatch 'python|pipx|conda|\.cargo|\.local|chocolatey|strawberry|msys|mingw' }
         [Environment]::SetEnvironmentVariable('Path', ($p -join ';'), $scope)
@@ -24,7 +24,7 @@ function Clear-Runner {
 function Invoke-Setup($Name, $Extra) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $free = (Get-PSDrive C).Free
-    $p = Start-Process C:\t\setup.exe -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=$logs\$Name-inno.log") + $Extra)
+    $p = Start-Process C:\t\bytx-setup.exe -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=$logs\$Name-inno.log") + $Extra)
     $null = $p.Handle
     if (-not $p.WaitForExit(2400000)) { Copy-Item "$env:TEMP\bytx-install.log" "$logs\$Name-install.log" -EA SilentlyContinue; throw "$Name hangs" }
     Copy-Item "$env:TEMP\bytx-install.log" "$logs\$Name-install.log" -EA SilentlyContinue
@@ -156,7 +156,7 @@ switch ($Case) {
             throw "no '$Text' in the log"
         }
         # Failure first: nothing is installed yet.
-        $p = Start-Process C:\t\setup.exe '/PACKAGE=bytx-no-such-package-xyz' -PassThru; $null = $p.Handle
+        $p = Start-Process C:\t\bytx-setup.exe '/PACKAGE=bytx-no-such-package-xyz' -PassThru; $null = $p.Handle
         Start-Sleep 5; Save-Screen 1-language
         Push-Button 'ঠিক আছে'; Start-Sleep 3; Save-Screen 2-tasks
         Push-Button 'বাতিল'; Start-Sleep 2; Save-Screen 3-cancel; Push-Button 'না'; Start-Sleep 1
@@ -164,14 +164,14 @@ switch ($Case) {
         Push-Button 'বাতিল'; [void]$p.WaitForExit(20000); "failed setup, exit $($p.ExitCode)"; Assert ($p.ExitCode -ne 0) 'a failed setup never reports success'
         # Success.
         Remove-Item "$env:TEMP\bytx-install.log"
-        $p = Start-Process C:\t\setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
+        $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
         Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'
         Start-Sleep 25; Save-Screen 5-working; Start-Sleep 15; Save-Screen 6-working
         Wait-Log 'bytx is installed'; Start-Sleep 5; Save-Screen 7-finished
         Push-Button 'শেষ করুন'; Start-Sleep 3; Save-Screen 8-opened; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 0) 'exits 0'
         # English.
-        $p = Start-Process C:\t\setup.exe '/LANG=en' -PassThru; Start-Sleep 5; Save-Screen 9-english
-        Get-Process setup* | Stop-Process -Force
+        $p = Start-Process C:\t\bytx-setup.exe '/LANG=en' -PassThru; Start-Sleep 5; Save-Screen 9-english
+        Get-Process *setup* | Stop-Process -Force
         # install.ps1 by hand waits for a key after a failure.
         Remove-Item "$env:TEMP\bytx-install.log"
         $p = Start-Process powershell '-NoProfile -ExecutionPolicy Bypass -File C:\t\install.ps1 -Package bytx-no-such-package-xyz' -PassThru; $null = $p.Handle

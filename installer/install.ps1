@@ -1,6 +1,6 @@
 ﻿<#
 Installs bytx for the current Windows user, or upgrades it in place, and never
-touches the library (~\bytx). setup.exe (setup.iss) runs this. By hand:
+touches the library (~\bytx). bytx-setup.exe (setup.iss) runs this. By hand:
 
     powershell -ExecutionPolicy Bypass -File install.ps1 [-WithOllama]
 
@@ -10,7 +10,7 @@ Bangla text, and the BOM is why `irm ... | iex` can't run it.
 param(
     [string]$Package = 'bytx-transcribe',  # or the path of a wheel, to test one
     [switch]$WithOllama,
-    [switch]$NoPause  # setup.exe shows the failure in its own window
+    [switch]$NoPause  # bytx-setup.exe shows the failure in its own window
 )
 
 $ErrorActionPreference = 'Stop'

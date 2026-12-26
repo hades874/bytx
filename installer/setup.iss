@@ -1,11 +1,12 @@
-; setup.exe: the wizard around install.ps1, which does all the work.
+; bytx-setup.exe: the wizard around install.ps1, which does all the work.
 ; Build with `iscc /O. installer\setup.iss` (Inno Setup 6.3 or later).
 
 [Setup]
 AppName=bytx
 AppVerName=bytx
 AppPublisherURL=https://github.com/hades874/bytx
-OutputBaseFilename=setup
+; Not plain "setup": Windows loads DLLs lying next to a setup.exe, such as in Downloads.
+OutputBaseFilename=bytx-setup
 WizardStyle=modern
 MinVersion=10.0
 PrivilegesRequired=lowest
@@ -52,7 +53,7 @@ bn.ButtonYes=হ্যাঁ
 bn.ButtonNo=না
 bn.ButtonFinish=শেষ করুন
 bn.ExitSetupTitle=ইনস্টল বন্ধ করবেন?
-bn.ExitSetupMessage=ইনস্টল এখনো শেষ হয়নি। পরে setup.exe আবার চালিয়ে শেষ করতে পারবেন।%n%nএখন বন্ধ করবেন?
+bn.ExitSetupMessage=ইনস্টল এখনো শেষ হয়নি। পরে bytx-setup.exe আবার চালিয়ে শেষ করতে পারবেন।%n%nএখন বন্ধ করবেন?
 bn.OnlyOnTheseArchitectures=এই কম্পিউটারে bytx চলবে না। ৬৪-বিট (x64) উইন্ডোজ লাগবে।
 bn.WizardSelectTasks=bytx ইনস্টল
 en.WizardSelectTasks=Install bytx
@@ -79,8 +80,8 @@ bn.OpenNow=এখনই bytx খুলুন
 en.OpenNow=Open bytx now
 bn.Working=bytx আর কথা চেনার মডেল ডাউনলোড হচ্ছে। ইন্টারনেটের গতি অনুযায়ী কয়েক মিনিট থেকে কয়েক ঘণ্টা লাগতে পারে।%n%nকালো জানালাটিতে দেখা যাবে কাজ কতদূর এগোল। ওটা বন্ধ করবেন না, কাজ শেষ হলে নিজে থেকেই বন্ধ হবে।
 en.Working=Downloading bytx and its speech models. This takes minutes to hours, depending on your internet speed.%n%nThe black window shows the progress. Don't close it: it closes by itself when the work is done.
-bn.Failed=bytx ইনস্টল করা যায়নি।%n%n১. ইন্টারনেট সংযোগ ঠিক আছে কি না দেখুন।%n২. bytx খোলা থাকলে বন্ধ করুন।%n৩. setup.exe আবার চালান।%n%nকেন হয়নি তা এই ফাইলে লেখা আছে:%n%1
-en.Failed=bytx was not installed.%n%n1. Check your internet connection.%n2. If bytx is open, close it.%n3. Run setup.exe again.%n%nThis file says what went wrong:%n%1
+bn.Failed=bytx ইনস্টল করা যায়নি।%n%n১. ইন্টারনেট সংযোগ ঠিক আছে কি না দেখুন।%n২. bytx খোলা থাকলে বন্ধ করুন।%n৩. bytx-setup.exe আবার চালান।%n%nকেন হয়নি তা এই ফাইলে লেখা আছে:%n%1
+en.Failed=bytx was not installed.%n%n1. Check your internet connection.%n2. If bytx is open, close it.%n3. Run bytx-setup.exe again.%n%nThis file says what went wrong:%n%1
 
 [Code]
 // Not a [Run] entry: Setup ignores their exit codes. Text returned here stops Setup, which shows it
