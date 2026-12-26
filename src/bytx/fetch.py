@@ -27,6 +27,8 @@ from .config import Config
 _CHANNEL_ROOT_RE = re.compile(
     r"^https?://(www\.)?youtube\.com/(@[^/]+|channel/[^/]+|c/[^/]+|user/[^/]+)/?$"
 )
+_COUNT = r"\d[\d.,]*[KMB]?\s(?:view|reaction|comment|share)s?"
+_FACEBOOK_COUNTS_RE = re.compile(rf"{_COUNT}(?:\s*·\s*{_COUNT})*", re.IGNORECASE)
 _KNOWN_TABS = ("videos", "shorts", "streams", "playlists")
 
 
@@ -172,6 +174,15 @@ def _auto_spoken_language(info: dict) -> str | None:
     return None
 
 
+def _facebook_title(title: str, uploader: str | None) -> str:
+    """The video's own title out of Facebook's "13K views · 131 reactions | <title> | <uploader>";
+    empty if there is none in it."""
+    if uploader:
+        title = title.removesuffix(f" | {uploader}")
+    head, _, rest = title.partition(" | ")
+    return rest if _FACEBOOK_COUNTS_RE.fullmatch(head) else title
+
+
 def get_video_info(url: str, cfg: Config) -> VideoInfo:
     opts = _base_ydl_opts(cfg)
     opts["extract_flat"] = False
@@ -183,15 +194,16 @@ def get_video_info(url: str, cfg: Config) -> VideoInfo:
     webpage_url = info.get("webpage_url", url)
     platform = _platform_of_info(info, webpage_url)
     description = info.get("description")
+    channel = info.get("channel") or info.get("uploader")
     title = info.get("title")
-    if not title and platform == platforms.FACEBOOK:
+    if platform == platforms.FACEBOOK:
         # Facebook videos often have no title; their caption (the description) stands in.
-        title = store.first_line(description)
+        title = _facebook_title(title or "", channel) or store.first_line(description) or title
     return VideoInfo(
         id=platforms.storage_id(platform, str(info["id"])),
         url=webpage_url,
         title=title,
-        channel=info.get("channel") or info.get("uploader"),
+        channel=channel,
         channel_id=info.get("channel_id") or info.get("uploader_id"),
         upload_date=info.get("upload_date"),
         duration=info.get("duration"),

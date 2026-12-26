@@ -343,6 +343,38 @@ def test_facebook_video_without_a_title_is_named_by_its_caption():
     assert fetch.get_video_info(FB_URL, make_config()).title == "caption line one"
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # A real one: only the counts and the uploader go, not the " | " of the title itself.
+        ("13K views · 131 reactions | Canada 2027: Best Province | Harsh Reality | Some Page",
+         "Canada 2027: Best Province | Harsh Reality"),
+        ("1.4M views · 1 comment · 1,204 shares | কানাডা ২০২৭", "কানাডা ২০২৭"),
+        ("Canada 2027 | Some Page", "Canada 2027"),
+        ("Canada 2027 | Harsh Reality", "Canada 2027 | Harsh Reality"),
+        ("13K views in one day | Canada 2027", "13K views in one day | Canada 2027"),
+        ("Top 5 views | Canada 2027", "Top 5 views | Canada 2027"),
+        ("Some Page | Canada 2027", "Some Page | Canada 2027"),
+        ("Meet Some Page", "Meet Some Page"),
+        ("Some Page", "Some Page"),
+        ("13K views · 131 reactions | Some Page", "caption line one"),
+    ],
+)
+def test_facebook_titles_lose_their_counts_and_uploader(title, expected):
+    _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title=title)
+    assert fetch.get_video_info(FB_URL, make_config()).title == expected
+
+
+def test_facebook_title_of_only_counts_is_kept_when_there_is_no_caption():
+    _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title="13K views | Some Page", description=None)
+    assert fetch.get_video_info(FB_URL, make_config()).title == "13K views | Some Page"
+
+
+def test_youtube_titles_are_left_alone():
+    title = "13K views · 131 reactions | Canada 2027 | Some Page"
+    assert _info_for({}, title=title, channel="Some Page").title == title
+
+
 def test_facebook_video_with_no_title_or_caption_stays_untitled():
     _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title=None, description=None)
     assert fetch.get_video_info(FB_URL, make_config()).title is None
