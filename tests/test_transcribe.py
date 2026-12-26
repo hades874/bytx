@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +61,7 @@ class _FakeWhisperModel:
     languages: list[str | None] = []
     # initial_prompt passed to each real decode.
     prompts: list[str | None] = []
+    retry_options: list[dict] = []
     # (avg_logprob, no_speech_prob) reported for each decoded clip.
     confidence = (-0.3, 0.02)
 
@@ -103,6 +105,9 @@ class _FakeWhisperModel:
         _FakeWhisperModel.clip_lengths.append(len(audio))
         _FakeWhisperModel.languages.append(language)
         _FakeWhisperModel.prompts.append(kwargs.get("initial_prompt"))
+        _FakeWhisperModel.retry_options.append({
+            key: kwargs[key] for key in ("temperature", "compression_ratio_threshold") if key in kwargs
+        })
         return iter([Seg(0.0, len(audio) / SR, _FakeWhisperModel.respond(audio))]), info
 
 
@@ -115,6 +120,7 @@ def _patch_whisper_model(monkeypatch, tmp_path):
     _FakeWhisperModel.clip_lengths = []
     _FakeWhisperModel.languages = []
     _FakeWhisperModel.prompts = []
+    _FakeWhisperModel.retry_options = []
     _FakeWhisperModel.confidence = (-0.3, 0.02)
     monkeypatch.setattr(transcribe, "WhisperModel", _FakeWhisperModel)
     monkeypatch.setattr(transcribe, "ensure_cuda_dll_paths", lambda: [])
@@ -123,11 +129,13 @@ def _patch_whisper_model(monkeypatch, tmp_path):
 
 
 def make_transcriber(tmp_path, device="auto", compute_type="float16", vad_filter=False,
-                     max_clip_seconds=12.0, language="bn", model_max_clip_seconds=None,
-                     glossary=None, initial_prompt="", prompt_languages=("en",)):
+                      max_clip_seconds=12.0, language="bn", model_max_clip_seconds=None,
+                      glossary=None, initial_prompt="", prompt_languages=("en",),
+                      temperature=None, compression_ratio_threshold=None):
     """`language` pins the model to a language; "" makes it multilingual."""
     model_cfg = AsrModelConfig(
-        key="m", source="org/m", language=language, max_clip_seconds=model_max_clip_seconds
+        key="m", source="org/m", language=language, max_clip_seconds=model_max_clip_seconds,
+        temperature=temperature, compression_ratio_threshold=compression_ratio_threshold,
     )
     asr_cfg = AsrConfig(
         model="m", device=device, compute_type=compute_type, beam_size=1,
@@ -188,6 +196,36 @@ def test_falls_back_to_cpu_when_all_cuda_options_fail(tmp_path):
     assert t.compute_type in ("int8", "float32")
 
 
+_NO_CUDA = {("cuda", "float16"), ("cuda", "int8_float16"), ("cuda", "int8")}
+
+
+@pytest.mark.parametrize(
+    ("device", "gpu_extra", "broken", "expected"),
+    [
+        ("cpu", True, set(), None),
+        ("cpu", False, {("cpu", "int8")}, "device=cpu compute_type=float32 instead of cpu/int8"),
+        ("cuda", True, set(), None),
+        ("cuda", True, {("cuda", "float16")}, "device=cuda compute_type=int8_float16 instead of cuda/float16"),
+        ("auto", True, set(), None),
+        ("auto", True, _NO_CUDA, "device=cpu compute_type=int8 instead of cuda/float16"),
+        ("auto", False, _NO_CUDA, None),  # a CPU-only install: nothing went wrong
+        ("auto", False, _NO_CUDA | {("cpu", "int8")}, "device=cpu compute_type=float32 instead of cpu/int8"),
+        ("auto", False, {("cuda", "float16")}, "device=cuda compute_type=int8_float16 instead of cuda/float16"),
+    ],
+)
+def test_warns_only_when_the_model_loads_differently_than_configured(
+    tmp_path, monkeypatch, caplog, device, gpu_extra, broken, expected
+):
+    monkeypatch.setattr(transcribe, "gpu_extra_installed", lambda: gpu_extra)
+    _FakeWhisperModel.fail_on_construct = broken
+    _ = make_transcriber(tmp_path, device=device).device
+    if expected is None:
+        assert caplog.messages == []
+    else:
+        [message] = caplog.messages
+        assert expected in message and "cannot construct on" in message  # says why
+
+
 def test_raises_model_load_error_when_nothing_works(tmp_path):
     _FakeWhisperModel.fail_on_construct = {
         ("cuda", "float16"), ("cuda", "int8_float16"), ("cuda", "int8"),
@@ -228,6 +266,17 @@ def _patch_audio(monkeypatch, audio, vad_chunks=None):
     monkeypatch.setattr(transcribe, "decode_audio", lambda path, sampling_rate=SR: audio)
     if vad_chunks is not None:
         monkeypatch.setattr(transcribe, "get_speech_timestamps", lambda a, opts: vad_chunks)
+
+
+def test_decode_audio_reads_a_real_file(tmp_path):
+    # Every other test fakes decode_audio, so only this one notices a PyAV that faster-whisper can't use.
+    path = tmp_path / "silence.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SR)
+        wav.writeframes(bytes(2 * SR))
+    assert len(transcribe.decode_audio(str(path), sampling_rate=SR)) == pytest.approx(SR, rel=0.01)
 
 
 def test_transcribe_collapses_repeats_and_assigns_sequential_idx(tmp_path, monkeypatch):
@@ -300,6 +349,32 @@ def test_no_prompt_without_glossary_or_initial_prompt(tmp_path, monkeypatch):
     _patch_audio(monkeypatch, _silence(5))
     make_transcriber(tmp_path, language="").transcribe(Path("x.wav"), "en")
     assert _FakeWhisperModel.prompts == [None]
+
+
+def test_bangla_retry_options_reach_decoder_without_changing_english(tmp_path, monkeypatch):
+    _patch_audio(monkeypatch, _silence(5))
+    make_transcriber(tmp_path, temperature=0.0).transcribe(Path("x.wav"))
+    make_transcriber(tmp_path, temperature=(0.0, 0.2)).transcribe(Path("x.wav"))
+    make_transcriber(tmp_path, compression_ratio_threshold=3.0).transcribe(Path("x.wav"))
+    english = make_transcriber(tmp_path, language="")
+    english.transcribe(Path("x.wav"), "en")
+    assert _FakeWhisperModel.retry_options == [
+        {"temperature": 0.0},
+        {"temperature": (0.0, 0.2)},
+        {"compression_ratio_threshold": 3.0},
+        {},  # unchanged faster-whisper defaults
+    ]
+
+
+def test_shipped_retry_profile_reaches_bangla_decoder_only(tmp_path, monkeypatch):
+    _patch_audio(monkeypatch, _silence(5), vad_chunks=[{"start": 0, "end": 5 * SR}])
+    (tmp_path / "config.toml").write_text("", encoding="utf-8")
+    cfg = load_config(tmp_path / "config.toml")
+    bangla = cfg.asr.model_for_language("bn")
+    english = cfg.asr.model_for_language("en")
+    transcribe.Transcriber(tmp_path, bangla, cfg.asr).transcribe(Path("x.wav"), "bn")
+    transcribe.Transcriber(tmp_path, english, cfg.asr).transcribe(Path("x.wav"), "en")
+    assert _FakeWhisperModel.retry_options == [{"temperature": (0.0, 0.2)}, {}]
 
 
 def test_transcribe_no_speech_gives_no_segments(tmp_path, monkeypatch):

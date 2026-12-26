@@ -56,11 +56,16 @@ On a CPU use `device="cpu", compute_type="int8"`.
 - The model does not reliably predict Whisper's timestamp tokens, so bytx
   decodes with `without_timestamps=True` and takes timestamps from its own
   voice-activity clips.
-- Bangla needs about 0.7 tokens per character, so a 30-second Whisper window
-  can overflow the 224-token limit and lose text. bytx cuts speech into clips
-  of at most 12 seconds and decodes each one separately.
+- In bytx's current default Bangla profile, speech is planned into roughly
+  12-second clips (with boundary slack), and long outputs near its 224-token
+  re-split **heuristic** are decoded in smaller pieces. That number is not a
+  verified universal hard generation limit for every faster-whisper version.
 - Priming the decoder with an `initial_prompt` can make the model repeat the
   prompt back.
+- This Bangla fine-tune is not validated for preserving English passages in
+  Latin script during code-switched speech. bytx's proposed bilingual mode
+  has a separate, uncompleted accuracy gate; neither model availability nor
+  correct base-language classification proves mixed-script fidelity.
 
 ## License
 

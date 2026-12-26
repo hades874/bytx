@@ -37,6 +37,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv build
+      # Users get the newest dependencies, not the ones pinned in uv.lock.
+      - name: Run the suite with the dependencies the wheel resolves to
+        shell: bash
+        run: uv run --isolated --no-project --python 3.12 --with dist/*.whl --with pytest pytest
       - name: uv tool install the wheel
         shell: bash
         run: |

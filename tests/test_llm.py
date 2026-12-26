@@ -164,3 +164,18 @@ def test_context_manager_closes_client():
         assert client is not None
     # closing twice should not raise
     client.close()
+
+
+def test_generating_and_embedding_wait_long_enough_for_a_machine_without_a_gpu():
+    waits = {}
+
+    def handler(request):
+        waits[request.url.path] = request.extensions["timeout"]["read"]
+        return httpx.Response(200, json={"embeddings": [[0.1]], "message": {"content": "ok"}, "models": []})
+
+    client = make_client(handler)
+    client.embed(["x"])
+    client.chat([{"role": "user", "content": "x"}])
+    client.has_model("gemma3:4b")
+    assert waits["/api/embed"] >= 1200 and waits["/api/chat"] >= 1200
+    assert waits["/api/tags"] <= 120  # a quick check must not hang

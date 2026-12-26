@@ -1,27 +1,29 @@
 # bytx
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/hades874/bytx/blob/master/LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#install)
 
 A local, free/open-source tool to transcribe Bangla- and English-language
 YouTube and Facebook videos into a searchable, askable library. No paid
-APIs and nothing leaves your machine: speech recognition runs on your own
-GPU or CPU via [faster-whisper][fw], and the optional summaries and Q&A run
-on your own [Ollama][ollama] install.
+inference APIs: speech recognition runs on your own GPU or CPU via
+[faster-whisper][fw], and optional summaries and Q&A run on your own
+[Ollama][ollama] install. Fetching videos and downloading models contact their
+respective platforms; inference and your library remain local.
 
 [fw]: https://github.com/SYSTRAN/faster-whisper
 [ollama]: https://ollama.com
 
-**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](docs/README.bn.md)
+**বাংলায় পড়ুন:** [দ্রুত শুরু (Bangla quick-start)](https://github.com/hades874/bytx/blob/master/docs/README.bn.md)
 
 ## Features
 
 - **Fetch** a single video, a playlist, a whole channel, or a text file of
   URLs (YouTube or Facebook). Uses the uploader's own subtitles when
   available (YouTube only), otherwise transcribes the audio.
-- **Bilingual, on purpose** — every video is tagged `bn` or `en` by you
-  (`--lang`), which picks the matching Whisper model. Nothing is
+- **Choose a language** — each video is recorded as `bn` or `en`, explicitly
+  by you (`--lang`) or via the opt-in whole-video `--lang auto` sampler. This
+  picks the matching Whisper model. Nothing is
   auto-detected from Whisper's language ID or YouTube's metadata, since both
   mislabel Bangla speech that mixes in English words. See [Languages](#languages).
 - **Store** everything in a local SQLite database plus readable
@@ -37,25 +39,34 @@ on your own [Ollama][ollama] install.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/); open a
+new terminal after installing it, so that the `uv` command is found. It
 fetches Python 3.12 for you if you don't have it. Nothing else: yt-dlp brings
 the JavaScript runtime YouTube needs (Deno), and audio is decoded without
 ffmpeg.
 
 ```
-uv tool install --python 3.12 bytx         # any OS; transcribes on the CPU
-uv tool install --python 3.12 "bytx[gpu]"  # Windows or Linux with an NVIDIA GPU: adds the CUDA libraries (about 1.3 GB)
+uv tool install --python 3.12 bytx-transcribe         # any OS; transcribes on the CPU
+uv tool install --python 3.12 "bytx-transcribe[gpu]"  # Windows or Linux with an NVIDIA GPU: adds the CUDA libraries
 
 bytx setup                                 # downloads the speech models once
 bytx doctor                                # checks everything is ready
 bytx add "https://www.youtube.com/watch?v=XXXXXXXXXXX" --lang bn --run
 ```
 
-`bytx setup` downloads the Bangla model (about 1.5 GB) and the English model
-(about 1.6 GB) from Hugging Face. If [Ollama][ollama] is installed and running
-it also pulls its two models (about 5 GB); otherwise it skips them.
+What a first install downloads, measured on fresh machines (2026-12-26):
 
-Upgrade with `uv tool upgrade bytx`. Your library and settings are kept.
+| Step | Download |
+|---|---|
+| bytx, with its own Python | 0.2 GB |
+| the `[gpu]` extra | 1.3 GB more on Windows, 1.5 GB on Linux |
+| `bytx setup`: the Bangla (1.5 GB) and English (1.6 GB) speech models | 3.2 GB |
+| `bytx setup` with [Ollama][ollama] running: its two models | 4.5 GB more |
+
+So about 3.5 GB in all without a GPU, and 5 GB with one. Ollama is a separate,
+optional install; without it, setup skips its models.
+
+Upgrade with `uv tool upgrade bytx-transcribe`. Your library and settings are kept.
 
 ### Ollama is optional
 
@@ -67,19 +78,21 @@ says so. Install Ollama later, run `bytx setup` to pull its models, then
 
 ### Speed
 
-On an NVIDIA GPU a video transcribes in a fraction of its length. On a CPU
-expect about **2.25× the video's length** on a 6-core desktop CPU (Ryzen 5
-5600), and slower on laptops: a 30-minute video can take well over an hour.
-`bytx doctor` tells you if you have an NVIDIA GPU that the CPU-only install
-isn't using.
+On a CPU, expect roughly **1 to 2.5 times the video's length**: three
+3-minute excerpts took 0.87×, 1.16× and 2.35× on a 6-core desktop CPU (Ryzen
+5 5600), not counting the model load. Fast, dense speech is the slow case,
+and laptops are slower. On an RTX 4070 the same excerpts took 17, 22 and 46
+seconds. `bytx doctor` tells you if you have an NVIDIA GPU that the CPU-only
+install isn't using.
 
 - **macOS:** CPU only (there is no CUDA on macOS).
+- **Windows on ARM:** not supported; Deno, which YouTube downloads need, has no build for it.
 - **Linux with an NVIDIA GPU** (community-tested): if transcription falls
   back to the CPU with a `libcublas`/`libcudnn` error, point the loader at the
   CUDA libraries the `gpu` extra installed:
   ```
-  BYTX_PY="$(uv tool dir)/bytx/bin/python"
-  export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import os, nvidia.cublas.lib, nvidia.cudnn.lib; print(os.path.dirname(nvidia.cublas.lib.__file__) + ":" + os.path.dirname(nvidia.cudnn.lib.__file__))')"
+  BYTX_PY="$(uv tool dir)/bytx-transcribe/bin/python"
+  export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import nvidia.cublas.lib, nvidia.cudnn.lib; print(nvidia.cublas.lib.__path__[0] + ":" + nvidia.cudnn.lib.__path__[0])')"
   ```
 
 ## Usage
@@ -124,7 +137,8 @@ bytx quality                          # every transcript, flagged ones first
 bytx compare <video_id>               # cross-check against YouTube's auto-captions
 
 # Retry anything that failed
-bytx retry && bytx run
+bytx retry
+bytx run
 
 # Queued it with the wrong language? Remove it completely, then add it again
 bytx remove <video_id>                # dry run: lists what would be deleted
@@ -133,6 +147,11 @@ bytx remove <video_id> --yes
 
 The pipeline is resumable: if it's interrupted (Ctrl+C, crash, out of
 disk), just run `bytx run` again — already-finished videos are skipped.
+Some public YouTube videos may return “Sign in to confirm you’re not a bot”
+before they can be queued. That is a platform access error, not an ASR result;
+if you are permitted to access the video with your account, see the
+`cookies_from_browser` setting below. A clean-install check using cookies does
+not establish that anonymous access works.
 
 ## Your data folder
 
@@ -157,7 +176,7 @@ The speech models are not stored there: they live in the Hugging Face cache
 ## Configuration
 
 bytx ships with sensible defaults
-([`src/bytx/defaults.toml`](src/bytx/defaults.toml), with comments on every
+([`src/bytx/defaults.toml`](https://github.com/hades874/bytx/blob/master/src/bytx/defaults.toml), with comments on every
 setting): which ASR model serves each language, VAD/decoding parameters,
 quality thresholds, Ollama models, retrieval chunk sizes and yt-dlp options.
 To change one, put just that setting in `config.toml` in your data folder.
@@ -227,7 +246,11 @@ Known limitations: Bangla numbers are written as spoken words, not digits;
 English words inside Bangla speech are often misheard; Bangla has no
 punctuation; a video is decoded entirely in the one language it was
 assigned, so a video that switches languages mid-way comes out partly
-garbled; Hindi is not supported.
+garbled; Hindi is not supported. **Mixed Bangla/English speech is not yet
+supported as a transcription mode.** `--lang auto` chooses one language for a
+whole video; it does not solve code-switching. A proposed opt-in mode is
+[specified separately](https://github.com/hades874/bytx/blob/master/docs/PRD-distribution.md#12-banglaenglish-code-switched-transcription),
+but its `--bilingual` flag is not available or accuracy-validated yet.
 
 ### The glossary
 
@@ -311,4 +334,4 @@ Contributions and issues are welcome — open a PR or an issue.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/hades874/bytx/blob/master/LICENSE)

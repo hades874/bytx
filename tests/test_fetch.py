@@ -67,6 +67,8 @@ class _FakeYoutubeDL:
 
     calls: list[str] = []
     responses: dict[str, dict | None] = {}
+    # URLs yt-dlp fails on: like the real one, it raises unless told to ignore errors.
+    errors: dict[str, str] = {}
 
     def __init__(self, opts):
         self.opts = opts
@@ -79,13 +81,19 @@ class _FakeYoutubeDL:
 
     def extract_info(self, url, download=False):
         _FakeYoutubeDL.calls.append(url)
+        if url in _FakeYoutubeDL.errors and not self.opts.get("ignoreerrors"):
+            raise fetch.yt_dlp.utils.DownloadError(_FakeYoutubeDL.errors[url])
         return _FakeYoutubeDL.responses.get(url)
+
+    def prepare_filename(self, info):
+        return self.opts["outtmpl"] % info
 
 
 @pytest.fixture(autouse=True)
 def _patch_yt_dlp(monkeypatch):
     _FakeYoutubeDL.calls = []
     _FakeYoutubeDL.responses = {}
+    _FakeYoutubeDL.errors = {}
     monkeypatch.setattr(fetch.yt_dlp, "YoutubeDL", _FakeYoutubeDL)
     yield
 
@@ -128,6 +136,30 @@ def test_expand_returns_empty_on_none_info():
     url = "https://www.youtube.com/watch?v=deleted"
     _FakeYoutubeDL.responses[url] = None
     assert fetch.expand_to_video_urls(url, make_config()) == []
+
+
+def test_expand_ignores_errors_so_one_bad_video_does_not_lose_a_playlist():
+    url = "https://www.youtube.com/playlist?list=PL123"
+    _FakeYoutubeDL.errors[url] = "ERROR: [youtube] v1: Private video"
+    _FakeYoutubeDL.responses[url] = {"entries": [None, {"id": "v2", "url": "v2"}]}
+    assert fetch.expand_to_video_urls(url, make_config()) == ["https://www.youtube.com/watch?v=v2"]
+
+
+def test_failed_metadata_and_downloads_raise_yt_dlps_reason(tmp_path):
+    url = "https://www.youtube.com/watch?v=abc123"
+    # With errors ignored, yt-dlp returns this info even though it saved no file.
+    _FakeYoutubeDL.responses[url] = {"id": "abc123", "ext": "webm"}
+    _FakeYoutubeDL.errors[url] = "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+    with pytest.raises(Exception, match="HTTP Error 403"):
+        fetch.download_audio(url, tmp_path, make_config())
+    with pytest.raises(Exception, match="HTTP Error 403"):
+        fetch.get_video_info(url, make_config())
+
+
+def test_download_audio_returns_where_the_file_was_saved(tmp_path):
+    url = "https://www.youtube.com/watch?v=abc123"
+    _FakeYoutubeDL.responses[url] = {"id": "abc123", "ext": "webm"}
+    assert fetch.download_audio(url, tmp_path, make_config()) == tmp_path / "abc123.webm"
 
 
 def test_expand_nested_entries_flattened():
@@ -309,6 +341,38 @@ def test_get_video_info_for_a_facebook_video():
 def test_facebook_video_without_a_title_is_named_by_its_caption():
     _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title=None)
     assert fetch.get_video_info(FB_URL, make_config()).title == "caption line one"
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # A real one: only the counts and the uploader go, not the " | " of the title itself.
+        ("13K views · 131 reactions | Canada 2027: Best Province | Harsh Reality | Some Page",
+         "Canada 2027: Best Province | Harsh Reality"),
+        ("1.4M views · 1 comment · 1,204 shares | কানাডা ২০২৭", "কানাডা ২০২৭"),
+        ("Canada 2027 | Some Page", "Canada 2027"),
+        ("Canada 2027 | Harsh Reality", "Canada 2027 | Harsh Reality"),
+        ("13K views in one day | Canada 2027", "13K views in one day | Canada 2027"),
+        ("Top 5 views | Canada 2027", "Top 5 views | Canada 2027"),
+        ("Some Page | Canada 2027", "Some Page | Canada 2027"),
+        ("Meet Some Page", "Meet Some Page"),
+        ("Some Page", "Some Page"),
+        ("13K views · 131 reactions | Some Page", "caption line one"),
+    ],
+)
+def test_facebook_titles_lose_their_counts_and_uploader(title, expected):
+    _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title=title)
+    assert fetch.get_video_info(FB_URL, make_config()).title == expected
+
+
+def test_facebook_title_of_only_counts_is_kept_when_there_is_no_caption():
+    _FakeYoutubeDL.responses[FB_URL] = _facebook_info(title="13K views | Some Page", description=None)
+    assert fetch.get_video_info(FB_URL, make_config()).title == "13K views | Some Page"
+
+
+def test_youtube_titles_are_left_alone():
+    title = "13K views · 131 reactions | Canada 2027 | Some Page"
+    assert _info_for({}, title=title, channel="Some Page").title == title
 
 
 def test_facebook_video_with_no_title_or_caption_stays_untitled():

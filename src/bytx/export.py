@@ -19,6 +19,8 @@ from .quality import Quality, format_time
 _ILLEGAL_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _WHITESPACE_RE = re.compile(r"\s+")
 _MAX_FOLDER_NAME_LEN = 150
+# Linux allows 255 bytes per name and a Bangla letter takes 3; the rest is room for _unused's suffix.
+_MAX_FOLDER_NAME_BYTES = 220
 _DATE_DIR_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 INDEX_FILENAME = "INDEX.md"
 # A hidden file in each transcript folder that says which video it holds, so a re-run
@@ -227,7 +229,8 @@ def sanitize_folder_name(channel: str | None, title: str | None, video_id: str) 
     empty after cleaning. The combined name is truncated (not per-field, so
     a long title doesn't starve the channel name) to leave headroom under
     Windows' 260-char MAX_PATH given
-    yt-transcribed-files/<date>/<name>/transcript.txt.
+    yt-transcribed-files/<date>/<name>/transcript.txt, and under Linux's
+    255-byte limit on a single name.
     """
     clean_channel = _clean_component(channel) if channel else ""
     clean_title = _clean_component(title) if title else ""
@@ -235,9 +238,8 @@ def sanitize_folder_name(channel: str | None, title: str | None, video_id: str) 
     clean_title = clean_title or video_id
 
     combined = f"{clean_channel} - {clean_title}"
-    if len(combined) > _MAX_FOLDER_NAME_LEN:
-        combined = combined[:_MAX_FOLDER_NAME_LEN].rstrip(". ")
-    return combined
+    shortened = combined[:_MAX_FOLDER_NAME_LEN].encode()[:_MAX_FOLDER_NAME_BYTES].decode(errors="ignore")
+    return shortened.rstrip(". ")
 
 
 def _find_existing_folder(root: Path, video_id: str) -> Path | None:

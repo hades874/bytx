@@ -27,6 +27,7 @@ auto_english_below = 0.10
 # auto | cuda | cpu
 device = "auto"
 # fp16 suits the RTX 4070; falls back automatically if the GPU rejects it (see doctor).
+# GPU only: the CPU uses int8.
 compute_type = "float16"
 # beam_size directly multiplies decoding cost. Raise this only if you want
 # the accuracy gain and don't mind slower batch runs.
@@ -83,8 +84,20 @@ en = "large-v3-turbo"
 # the data folder unless absolute). `language` pins a model to one language;
 # "" means multilingual (the language is chosen per video).
 [asr.models.tugstugi-medium-bn]
-source = "bengaliAI/tugstugi_bengaliai-asr_whisper-medium"
+# float16 CTranslate2 copy of bengaliAI/tugstugi_bengaliai-asr_whisper-medium
+source = "bytx/tugstugi-medium-bn-ct2"
 language = "bn"
+already_ct2 = true
+# T5e: dense Bangla speech can exceed faster-whisper's compression ratio 2.4
+# without repeating, causing six full decodes. Retain one temperature fallback
+# rather than disabling retries entirely. On three measured 3-minute excerpts,
+# this reduced the slow GPU decode from 128.9 s to 45.8 s; two controls were
+# word-for-word unchanged. The slow excerpt differed in four short spans from the
+# accepted baseline; no independently corrected reference was available.
+temperature = [0.0, 0.2]
+# Optional per-model experiments: a higher compression_ratio_threshold avoids
+# more retries; temperature = 0.0 disables all temperature retries. Neither
+# alternative is the shipped default because it changed a meaningful phrase.
 
 [asr.models.large-v3-turbo]
 source = "deepdml/faster-whisper-large-v3-turbo-ct2"

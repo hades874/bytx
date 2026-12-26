@@ -13,12 +13,29 @@ The PRD says *what* and *why*. This file splits it into tasks that are each abou
 1. Pick the first unchecked task whose **Needs** are all checked (see [Order](#order)).
 2. Read the files it lists before changing them. The line numbers were right on 2026-10-22.
 3. Finish **Done when** and **Tests**, then run `uv run pytest` and `uv run ruff check .`. Both must pass.
-4. Tick the task's box in the same commit as the work.
+4. Tick the task's box and update its row in [Status](#status) in the same commit as the work. Add a dated entry to [`LOG-distribution.md`](LOG-distribution.md) for anything a commit doesn't show: a manual check, a measurement, a maintainer action, a decision.
 5. Tasks marked **Maintainer** need Hasan's accounts, hardware or judgment. Prepare everything around them, then stop and ask.
+
+## Status
+
+Last updated 2026-12-26. One row per open item; a task gets its own row once it starts.
+
+| Item | State | Waiting on |
+|---|---|---|
+| S0, T1a–T5d, T6, T7, T8, T9, R1 review fixes, R1 bug fixes | Done | — |
+| T5e Temperature retries on Bangla speech | Shipped setting measured; differences from the old setting are about the size of the old setting's own run-to-run variation | Maintainer: listen to four short clips (about a minute) and accept or reject |
+| Responsible-use wording in the README | Approved by maintainer 2026-11-06 | — |
+| `docs/README.bn.md` | Native-speaker review approved by maintainer 2026-11-06 | — |
+| T10 Release `0.2.0` | Ready: version bumped, every pre-publish check passes | Maintainer: T5e listening check, then go-ahead to merge, tag and publish |
+| T11 Maintainer migration | Not started; can start now as an editable install (T8 is done) | Maintainer |
+| U1–U13 Release `0.3.0` | U1–U9 built on branch `web-ui`, U10–U12 on `windows-installer`; neither is merged or reviewed by the maintainer | T10, then review, a check on a real PC (SmartScreen, double-click) and Bangla wording |
+| B0–B6 Code-switched speech | Evaluation tools built on branch `bilingual-bench` (not in `0.2.0`); see the [separate plan](PLAN-bilingual-transcription.md) | A quick look at full `large-v3`, then the maintainer's reference policy and corpus |
 
 ## Settled design
 
 These are the decisions the PRD left open. Don't re-open them without the maintainer.
+
+- **The PyPI name is `bytx-transcribe`** (decided 2026-11-06). An unrelated crypto-exchange SDK took `bytx` on 2026-11-03. Only the distribution name changes: the command, the import package (`[tool.uv.build-backend] module-name = "bytx"`), `~/bytx`, `BYTX_HOME`, the Hugging Face organisation and the GitHub repo all stay `bytx`. Install and upgrade commands, and the `[gpu]` hint in `doctor`, use `bytx-transcribe`.
 
 - **ASR models live in the Hugging Face cache, not in `~/bytx`.** `HF_HOME` moves the cache. `paths.models_dir` is deleted. A new module, `src/bytx/models.py`, is the only code that knows where models are:
   - `local_path(model_cfg) -> Path`. If `source` is an existing folder it is used as it is (a converted or maintainer model). `config.py` resolves a relative folder against the data folder, never the current folder. Otherwise `source` must be a valid repo id (else `ModelsMissing`: "fix its `source`"), and it calls `snapshot_download(source, local_files_only=True)` and checks that `model.bin` exists. Raises `ModelsMissing` with "run `bytx setup`".
@@ -55,10 +72,9 @@ These are the decisions the PRD left open. Don't re-open them without the mainta
 
 | Action | Blocks |
 |---|---|
-| Create a Hugging Face account and the `bytx` organisation | T8 |
-| Upload the Bangla model with your own token (commands prepared in T8) | T8 |
-| Create the PyPI pending trusted publisher: project `bytx`, owner `hades874`, repo `bytx`, workflow `ci.yml`, environment `pypi` | T10 |
-| Run the real-download check with ffmpeg off PATH, and the CPU benchmark on the Ryzen 5 5600 | T5d |
+| Choose or provide the accuracy reference for the retry change | T5e |
+| Approve the responsible-use wording in the README (PRD §9) | Done 2026-11-06 |
+| Have a native speaker review `docs/README.bn.md` | Done; maintainer confirmed approval 2026-11-06 |
 | Run the fresh-VM checklists (Windows, Ubuntu, macOS; later Windows 10/11 for `setup.exe`) | T10, U13 |
 | Take the SmartScreen screenshot | U12 |
 | Migrate your own library, and approve deleting the repo copies | T11 |
@@ -244,22 +260,74 @@ These are the decisions the PRD left open. Don't re-open them without the mainta
 - Check Deno with the same lookup yt-dlp uses (per S0); if T5c sets `js_runtimes`, check that path.
 - Get the yt-dlp version from `yt_dlp.version.__version__`.
 - Print the data folder and whether `config.toml` exists there ("defaults in use").
-- GPU hint: if the `nvidia` package is not importable, run `nvidia-smi -L` (if it is on PATH). If it lists a GPU, suggest `uv tool install "bytx[gpu]"`.
+- GPU hint: if the `nvidia` package is not importable, run `nvidia-smi -L` (if it is on PATH). If it lists a GPU, suggest `uv tool install "bytx-transcribe[gpu]"`.
 - Show the "fell back from cuda" note only when the gpu extra is installed.
 - `bench`: say in its docstring and `--help` that `--clip` needs ffmpeg, and turn a `FileNotFoundError` from the ffmpeg subprocess into a friendly message.
 
-**Done when:** on a plain install with no system ffmpeg or Deno, `doctor` reports no failures. On the RTX 4070 with `bytx[gpu]`, `doctor` shows `cuda/float16` with no fallback note.
+**Done when:** on a plain install with no system ffmpeg or Deno, `doctor` reports no failures. On the RTX 4070 with `bytx-transcribe[gpu]`, `doctor` shows `cuda/float16` with no fallback note.
 
 **Tests:** replace `test_doctor_says_deno_is_only_needed_for_youtube`. Add: no ffmpeg check, the GPU hint (mock `shutil.which` and `subprocess.run`), and the data folder line.
 
 ### T5d. Manual gates for R1.5 (Maintainer)
-- [ ] Done · **Needs:** T5c · **PRD:** R1.5 · *CPU benchmark done (RTF 0.90 at 4 threads, 0.87 at 6, on a different clip than the 2.25 baseline; see PRD §11). Still open: one real Facebook download + transcription with ffmpeg off PATH, and settling the README's CPU speed figure.*
+- [x] Done (2026-10-25) · **Needs:** T5c · **PRD:** R1.5 · *Facebook passed with ffmpeg and Deno off PATH, so ffmpeg can go. CPU measured on three clips: RTF 1.01, 1.72 and 7.4–7.9; the slow one is temperature retries, not the CPU (PRD §11). The README figure moved to T5e, after the fix.*
 
 **Do:**
 - With ffmpeg off PATH and no system Deno, `bytx add <youtube-url> --lang <x> --run` and the same for one Facebook URL must both succeed. Read each transcript. **This check gates dropping ffmpeg.**
 - Re-measure the CPU real-time factor on the Ryzen 5 5600 with `bytx bench` on the same 180 s clip, and compare with the 2.25 baseline.
 
 **Done when:** both results are written into PRD §11.
+
+### T5e. Temperature retries on Bangla speech
+- [ ] Done · **Needs:** T5d · **PRD:** R1.5, Q27 (documented CPU speed)
+
+Preparation and measurements (2026-11-06): optional per-model `temperature`
+(scalar or schedule) and `compression_ratio_threshold` overrides are validated
+and passed to faster-whisper. The shipped Bangla model now uses `[0.0, 0.2]`;
+the English model retains faster-whisper's defaults. The maintainer accepted
+existing transcripts as a regression baseline rather than supplying corrected
+references. On three 1:00–4:00 clips, GPU text was identical on two; the slow
+one differed in four short word spans without an obvious omitted phrase. GPU decode times
+were 128.9 → 45.8 s on the slow clip, 16.3 → 17.5 s on the control, and
+28.2 → 22.0 s on the third. CPU int8 RTFs with the new schedule were 0.87,
+1.16 and 2.35. These are output comparisons, **not** absolute accuracy scores;
+no independently corrected reference or audio review of the changed words
+exists. Keep T5e open until that gap and the remaining 2× slow-clip cost are
+accepted or resolved. See PRD §11 and the dated log for conditions.
+
+**Repeat runs (2026-12-26).** Retries above temperature 0 sample at random, so
+one run per setting can't separate the setting's effect from chance. Five GPU
+runs of `f0XPHjhsaKA` 1:00–4:00 (old schedule twice, new one three times):
+
+| Compared | Differing spans (words) |
+|---|---|
+| old against old | 3 (3) |
+| new against new | 2–5 (3–6) |
+| old against new | 1–6 (2–8) |
+
+Most are spelling variants (ওগুলো/ওগুলা). Two are worth hearing: "but
+eventually", which both settings misspell in their own way in every run, and
+"আয়ারল্যান্ডেও তো", which one new run of three garbled. No phrase went missing in
+any run. The four differing November spans came from one run of each setting, so
+part of that count was chance.
+
+**Remaining:** a Bangla speaker listens to the four short clips and accepts or
+rejects the setting. The maintainer has them locally (they are someone else's
+audio, so not in the repo). Independent scoring would still need human-checked
+references of two clips; without them, don't call any of this an accuracy score.
+
+**Files:** `src/bytx/transcribe.py` (`_decode_clip`, line 432), `src/bytx/defaults.toml`, `src/bytx/config.py`, `tests/test_transcribe.py`, `README.md` (CPU speed), PRD §11.
+
+**Why:** bytx leaves faster-whisper's retry defaults on: a clip whose text has a compression ratio above 2.4 is decoded again at temperatures 0.2 to 1.0. Dense, fast Bangla speech crosses 2.4 without repeating, so such a video takes about 7× longer on both CPU and GPU, and the retries still fail (PRD §11, 2026-10-25).
+
+**Do:**
+- The chosen short retry schedule, its per-model config key and the CPU/GPU timings are recorded above and in PRD §11. Do not select another default from text-difference scores alone.
+- Review the changed spans against audio, or score baseline and candidate against an independently corrected reference before claiming no loss of accuracy.
+- The remaining slow-clip cost (2.35× on the CPU) is stated in the README rather than hidden in an average.
+- Note: `_decode_range` checks the token limit after `collapse_repeated_ngrams`, so a clip that loops up to the cap is never re-split. Decide whether that matters once the retries are settled.
+
+**Done when:** `f0XPHjhsaKA`'s clip transcribes at about the speed of the other two with no loss of accuracy against the reference, and the README states a measured CPU figure.
+
+**Tests:** the configured setting reaches `WhisperModel.transcribe` (monkeypatched). The English model's decoding is unchanged unless the measurement says otherwise.
 
 ### T6. CI and release workflow
 - [x] Done (2026-10-25) · *First run green on the branch: `test` on Windows and Linux, `smoke` on Windows, Linux and macOS; `publish` skipped (not a tag). `publish` has `needs: [test, smoke]`, so a failing job blocks it; the tag-to-PyPI path runs for real in T10.* · **Needs:** T5a · **PRD:** R1.7, R1.5 (macOS install)
@@ -281,7 +349,7 @@ Add `[project.urls]`, `classifiers` and `keywords` to pyproject.
 **Files:** `README.md`, `CLAUDE.md`, `docs/SOP-video-transcription.md`, `.gitignore`, `pyproject.toml` (the `testpaths` comment).
 
 **Do:**
-- README covers: install (`uv tool install bytx` and `uv tool install "bytx[gpu]"`); then `bytx setup`, `bytx doctor`, `bytx add <url> --lang bn --run`; the data folder and `BYTX_HOME`; Ollama as optional; CPU speed (about 2.25× the audio's length on a 6-core desktop, slower on laptops); macOS CPU-only; the Linux GPU `LD_LIBRARY_PATH` note marked community-tested; the glossary format (moved from the header of `glossary.txt`); and a responsible-use note (respect copyright and platform terms). Also say that `bench --clip` needs ffmpeg.
+- README covers: install (`uv tool install bytx-transcribe` and `uv tool install "bytx-transcribe[gpu]"`); then `bytx setup`, `bytx doctor`, `bytx add <url> --lang bn --run`; the data folder and `BYTX_HOME`; Ollama as optional; measured CPU speed and its accuracy caveat (the earlier 2.25× was only one clip); macOS CPU-only; the Linux GPU `LD_LIBRARY_PATH` note marked community-tested; the glossary format (moved from the header of `glossary.txt`); and a responsible-use note (respect copyright and platform terms). Also say that `bench --clip` needs ffmpeg.
 - CLAUDE.md and the SOP target the installed `bytx`: no `env.ps1`, no `uv run` for daily use, and `bytx remove` instead of the redo script.
 - Run `git rm --cached env.ps1 urls.txt glossary.txt` and add those three files to `.gitignore`. The local copies stay until T11.
 
@@ -299,10 +367,20 @@ Fixes from reviewing the release 1 code:
 
 **Tests:** one or more per fix in `test_config.py`, `test_models.py`, `test_ledger.py` and `test_cli.py`. Full suite: 547 passed, ruff clean.
 
+### R1 bug fixes
+- [x] Done (2026-12-26) · **PRD:** R1.5
+
+- A failed download or metadata fetch reports yt-dlp's own reason. `ignoreerrors` now applies only to playlist and channel expansion; elsewhere it hid the error, and the run failed later with "file not found". Downloads also set `fixup = never`, so an optional ffmpeg repair can't fail a good download.
+- The ASR device warning appears only for a real fallback, and says why. `device = "cpu"`, and `auto` without the `gpu` extra, expect the CPU.
+- Facebook titles lose their "13K views · 131 reactions | " prefix and " | <uploader>" suffix when they are fetched. Existing rows keep their titles.
+- Tests never see the real Hugging Face cache. A `doctor` test on the default settings used to load the real models onto the GPU on a machine that had them.
+
+Known and left alone: only English view counts are recognised; on some reels the uploader name is itself the raw title; Facebook posts holding several videos are still unsupported.
+
 ## Release 1: maintainer-gated
 
 ### T8. Publish the Bangla model on Hugging Face
-- [ ] Done · *Model card written (`docs/hf/tugstugi-medium-bn-ct2.md`) and the upload commands checked against `hf` 1.32. Waiting on the maintainer: create the `bytx` organisation, then run the three commands below. After that: switch `defaults.toml` and add the test.* · **Needs:** T2a, plus the maintainer's Hugging Face organisation · **PRD:** R1.3
+- [x] Done (2026-11-06) · *The maintainer created the `bytx` organisation and uploaded the model and card; the six files on the Hub match the local ones byte for byte. `defaults.toml` points at `bytx/tugstugi-medium-bn-ct2`, and a test checks every shipped model is `already_ct2`.* · **Needs:** T2a, plus the maintainer's Hugging Face organisation · **PRD:** R1.3
 
 **Do (engineering):**
 - Write `docs/hf/tugstugi-medium-bn-ct2.md`: model-card front matter (`license: apache-2.0`, `language: bn`, `library_name: ctranslate2`, tags `faster-whisper` and `whisper`, `base_model: bengaliAI/tugstugi_bengaliai-asr_whisper-medium`), credit to bengaliAI, float16 CTranslate2, the conversion command, and how bytx uses it.
@@ -328,13 +406,35 @@ Fixes from reviewing the release 1 code:
 - Write `docs/README.bn.md`, a Bangla quick-start for technical users, linked from the README.
 
 ### T10. Release `0.2.0` (Maintainer + engineering)
-- [ ] Done · **Needs:** T6, T7, T8, plus the PyPI pending publisher
+- [ ] Done · **Needs:** T6, T7, T8, plus the PyPI pending publisher (registered 2026-11-06)
+
+**Check matrix (2026-12-26).** The "fresh machine" is a GitHub-hosted runner with
+ffmpeg, Deno and the runner's own Python kept off PATH and empty bytx, uv and
+model folders, running the README's commands
+([`fresh-install.yml`](../.github/workflows/fresh-install.yml)). It is not a
+person at a new PC. YouTube refuses these machines' addresses, so they
+transcribe two public Facebook videos, one Bangla (7:12) and one English (1:05).
+
+| Check | State |
+|---|---|
+| Windows, Ubuntu, macOS: README install through a transcript, on the CPU | Pass, release code, [run 51969176296](https://github.com/hades874/bytx/actions/runs/51969176296) |
+| Windows, Ubuntu: `[gpu]` installs; Ubuntu loads the CUDA libraries with the README's command | Pass, same run (these machines have no GPU) |
+| Windows with an RTX 4070: `[gpu]` runs `cuda/float16` | Pass 2026-11-06 |
+| Ollama without a GPU: stopped, then started; summary, semantic search, `ask` | Pass, same run |
+| YouTube with ffmpeg and Deno off PATH, speech recognition forced | Pass 2026-12-26 on the maintainer's PC (`jNQXAC9IVRw`, 0:19) |
+| First-time download totals | Measured; README and PRD §9 |
+| Responsible-use wording; Bangla quick-start review | Approved by maintainer 2026-11-06 |
+| Version `0.2.0`, release notices removed | Done on `distribution` |
+| T5e listening check; merge to `master`, tag, publish, install from PyPI | Waiting for the maintainer |
 
 **Do:**
 - Run the fresh-VM checklist on Windows, Ubuntu and macOS (CPU), following only the README, to a transcript. Record the measured first-time download sizes (plain, `[gpu]`, with Ollama) in the README and PRD §9.
-- Bump `version` to `0.2.0`, then tag and push `v0.2.0`.
+- In the release commit (before tagging), replace the dated pre-release install notices in both READMEs and the SOP with the instructions validated by the wheel/fresh-machine checks; do not leave the current "not yet published" warning in the tagged README.
+- Open a PR from `distribution` to `master` and merge it once CI is green, so the release and the README GitHub shows come from `master`.
+- The version bump (`pyproject.toml` and `uv.lock`) is part of that PR. Once CI is green on the merge commit, tag it `v0.2.0` and push the tag.
+- After the publish job succeeds, run the **Fresh install** workflow with `source: pypi`, and record the result in the dated log.
 
-**Done when:** `uv tool install bytx` installs 0.2.0 from PyPI.
+**Done when:** `uv tool install bytx-transcribe` installs 0.2.0 from PyPI.
 
 ### T11. Maintainer migration (PRD §7)
 - [ ] Done · **Needs:** T10 (or T8 for an editable install before the release)
@@ -344,10 +444,15 @@ Fixes from reviewing the release 1 code:
 2. Set permanent user environment variables: `BYTX_HOME` (a folder on `D:\`), `HF_HOME`, `OLLAMA_MODELS`, and `UV_CACHE_DIR` / `UV_PYTHON_INSTALL_DIR` if wanted.
 3. Look at the target, then copy `data/`, `yt-transcribed-files/`, `TRANSCRIBED_LEDGER.md`, `glossary.txt` and `urls.txt` into `BYTX_HOME`.
 4. Run `bytx setup`. It downloads from Hugging Face rather than reusing `models/`, which also checks T8 end to end.
-5. Verify: `bytx status` shows 45 videos (39 bn, 6 en, all `summarized`), `bytx search` returns hits, and `bytx ask` cites timestamps.
+5. Verify: `bytx status` shows every video in the old library (50 on 2026-12-26), all `summarized`, `bytx search` returns hits, and `bytx ask` cites timestamps.
 6. Only after verifying, and **after asking**, delete the old copies from the repo folder (`data/`, `models/`, `yt-transcribed-files/`, `ollama-models/`, `tools/`, the ledger and the personal files).
 
 ## Release 2 (`0.3.0`): web UI and Windows installer
+
+The proposed code-switched speech mode is a separate, unimplemented milestone:
+[PRD §12](PRD-distribution.md#12-banglaenglish-code-switched-transcription) and
+[B0–B6 plan](PLAN-bilingual-transcription.md). It does not add a completed task
+to R1 or change the first eligible distribution task (T5e).
 
 ### U1. `bytx serve` skeleton
 - [ ] Done · **Needs:** T10 · **PRD:** R2.1
@@ -482,7 +587,7 @@ Fixes from reviewing the release 1 code:
 
 **Do:** a PowerShell script with `$ErrorActionPreference = 'Stop'` and `Start-Transcript` to `%TEMP%\bytx-install.log`:
 1. If uv is missing, run the official installer (`irm https://astral.sh/uv/install.ps1 | iex`), then call `uv` by its full path (`$env:USERPROFILE\.local\bin\uv.exe`).
-2. If `nvidia-smi -L` succeeds, the spec is `bytx[gpu]`; otherwise `bytx`. Run `uv tool install --upgrade --python 3.12 <spec>`. A re-run upgrades in place and never touches `~/bytx`.
+2. If `nvidia-smi -L` succeeds, the spec is `bytx-transcribe[gpu]`; otherwise `bytx-transcribe`. Run `uv tool install --upgrade --python 3.12 <spec>`. A re-run upgrades in place and never touches `~/bytx`.
 3. With `-WithOllama`, if Ollama is not installed, download the official `OllamaSetup.exe` and run it silently. Check its silent flags first.
 4. Refresh `$env:Path` from the user and machine registry values, then run `bytx setup`.
 5. Create Desktop and Start-menu shortcuts (WScript.Shell) that run `<uv tool dir --bin>\bytx.exe serve`.
@@ -525,7 +630,7 @@ S0 ─────────────────────────�
 T1a → T1b → T2a → T2b → T2c      │
           ├→ T3a → T3b ──────────┤
           └→ T4                  │
-T5a → T5b ─────────────→ T5c ←───┘ → T5d
+T5a → T5b ─────────────→ T5c ←───┘ → T5d → T5e
 T5a → T6
 (all R1 code) → T7 → T8 → T9 → T10 → T11
 T10 → U1 → U2 ─┬→ U5, U7, U8, U9
@@ -543,7 +648,7 @@ Within release 1, follow the PRD's order when nothing else decides: data folder 
 | R1.2 Packaged defaults + overrides | T1a |
 | R1.3 Pre-converted model; setup downloads only | T2a, T2b, T2c, T8 |
 | R1.4 Ollama optional | T3a, T3b |
-| R1.5 Dependencies and platforms | S0, T5a, T5b, T5c, T5d, T6 (macOS smoke) |
+| R1.5 Dependencies and platforms | S0, T5a, T5b, T5c, T5d, T5e, T6 (macOS smoke) |
 | R1.6 `bytx remove` | T4 |
 | R1.7 CI and release | T6, T10 |
 | R1.8 Docs and repo cleanup | T7 |

@@ -1,0 +1,310 @@
+# The README walkthrough on machines that have never seen bytx: install uv and
+# bytx, download the models, transcribe real public videos, try the Ollama
+# features without a GPU, and measure what a first-time user downloads. Run it
+# by hand before a release (source: wheel) and right after publishing (source:
+# pypi). No account, cookie or secret is used.
+name: Fresh install
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Install the wheel built from this branch, or bytx-transcribe from PyPI
+        type: choice
+        options: [wheel, pypi]
+        default: wheel
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      package: ${{ steps.build.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - id: build
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          uv build --wheel
+          if [ "$SOURCE" = pypi ]; then package=bytx-transcribe; else package=$(echo dist/*.whl); fi
+          echo "package=$package" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel
+          path: |
+            dist/*.whl
+            scripts/seed_transcript.py
+
+  fresh:
+    needs: build
+    name: ${{ matrix.kind }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        kind: [walkthrough, gpu, ollama]
+        exclude:
+          - { os: macos-latest, kind: gpu } # there is no CUDA on macOS
+          - { os: macos-latest, kind: ollama }
+          - { os: windows-latest, kind: ollama }
+        include:
+          # The shell a user of that OS has, and only the folders the OS itself puts on PATH.
+          - os: windows-latest
+            shell: powershell
+            path: C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin
+          - os: ubuntu-latest
+            shell: bash
+            path: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          - os: macos-latest
+            shell: bash
+            path: /usr/bin:/bin:/usr/sbin:/sbin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      UV_PYTHON_PREFERENCE: only-managed # a new PC has no Python 3.12; the runner's own must not be used
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      # No checkout: everything below runs from a folder with only the wheel and that script in it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+
+      - name: Record what the runner has, then drop it from PATH
+        shell: bash
+        env:
+          OS_PATH: ${{ matrix.path }}
+        run: |
+          for tool in ffmpeg deno uv ollama python3.12; do
+            echo "$tool: $(command -v "$tool" || echo not on PATH)"
+          done
+          echo "BYTX_HOME='${BYTX_HOME-}' HF_HOME='${HF_HOME-}' UV_CACHE_DIR='${UV_CACHE_DIR-}'"
+          for folder in ~/bytx ~/.cache/huggingface ~/.cache/uv "${LOCALAPPDATA:-/none}/uv"; do
+            test ! -e "$folder" || { echo "::error::$folder already exists"; exit 1; }
+          done
+          echo "PATH=$OS_PATH" >> "$GITHUB_ENV"
+          df -h .
+
+          # `bash rx.sh <what>`: bytes this machine received since the previous call, counted by the
+          # network interface that has the default route (so everything the machine fetched is in it).
+          cat > rx.sh <<'SH'
+          case $RUNNER_OS in
+            Linux) now=$(cat "/sys/class/net/$(ip route show default | awk '{print $5; exit}')/statistics/rx_bytes") ;;
+            macOS) now=$(netstat -bnI "$(route -n get default | awk '/interface:/{print $2}')" | awk '/<Link/{print $7; exit}') ;;
+            Windows) now=$(powershell -NoProfile -Command '(Get-NetAdapterStatistics -Name (Get-NetRoute -DestinationPrefix 0.0.0.0/0)[0].InterfaceAlias).ReceivedBytes' | tr -d '\r') ;;
+          esac
+          if [ -n "${1-}" ]; then
+            echo "$1: received $((now - $(cat rx.last))) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "$now" > rx.last
+          SH
+
+      - name: ffmpeg and Deno are off PATH
+        shell: bash
+        run: |
+          for tool in ffmpeg deno uv; do
+            if command -v "$tool"; then echo "::error::$tool is still on PATH"; exit 1; fi
+          done
+          bash rx.sh
+
+      - name: Install uv (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+      - name: Install uv (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: "Size: uv"
+        shell: bash
+        run: |
+          bash rx.sh "uv"
+          uv --version
+          uv python list --only-installed
+
+      - name: Install bytx
+        if: matrix.kind != 'gpu'
+        run: uv tool install --python 3.12 "${{ needs.build.outputs.package }}"
+      - name: Install bytx with the gpu extra
+        if: matrix.kind == 'gpu'
+        run: uv tool install --python 3.12 "${{ needs.build.outputs.package }}[gpu]"
+      - name: "Size: bytx and its Python"
+        shell: bash
+        run: |
+          bash rx.sh "bytx install (${{ matrix.kind }})"
+          uv tool list --show-paths
+          cat "$(uv tool dir)/bytx-transcribe/pyvenv.cfg"
+
+      # There is no GPU here: this proves the folders and libraries, not GPU transcription.
+      - name: The README's CUDA library path (Linux)
+        if: matrix.kind == 'gpu' && runner.os == 'Linux'
+        run: |
+          BYTX_PY="$(uv tool dir)/bytx-transcribe/bin/python"
+          export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import nvidia.cublas.lib, nvidia.cudnn.lib; print(nvidia.cublas.lib.__path__[0] + ":" + nvidia.cudnn.lib.__path__[0])')"
+          "$BYTX_PY" - <<'PY'
+          import ctypes, os
+
+          folders = os.environ["LD_LIBRARY_PATH"].split(":")
+          for folder, lib in zip(folders, ("libcublas.so.12", "libcudnn.so.9"), strict=True):
+              path = os.path.join(folder, lib)
+              assert os.path.isfile(path), path
+              ctypes.CDLL(lib)  # by name, so the loader has to find it through LD_LIBRARY_PATH
+              with open("/proc/self/maps") as maps:
+                  assert os.path.realpath(path) in maps.read(), f"{lib} was loaded from another folder"
+              print("loaded", path)
+          PY
+
+      - name: Install Ollama
+        if: matrix.kind == 'ollama'
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          bash rx.sh "Ollama itself"
+          sudo systemctl start ollama # the installer skips this on a runner that is still booting
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:11434/api/version
+
+      - name: bytx setup
+        if: matrix.kind != 'gpu'
+        run: bytx setup
+      - name: "Size: models"
+        if: matrix.kind != 'gpu'
+        shell: bash
+        run: |
+          bash rx.sh "bytx setup"
+          cd ~/.cache/huggingface
+          total=$(find . -type f -exec cat {} + | wc -c) # real files; links are not counted twice
+          echo "Hugging Face cache on disk: $((total)) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          for snapshot in hub/models--*/snapshots/*; do
+            bytes=$(find -L "$snapshot" -type f -exec cat {} + | wc -c)
+            echo "$snapshot: $((bytes)) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - name: "Size: Ollama models"
+        if: matrix.kind == 'ollama'
+        run: |
+          ollama list
+          sudo du -sb /usr/share/ollama/.ollama/models
+          df -h .
+
+      - name: bytx doctor
+        if: matrix.kind != 'gpu'
+        run: bytx doctor
+
+      # What Ollama adds, on a machine with no GPU. The transcript is made up, so no video is needed.
+      - name: Put a made-up 10-minute Bangla transcript in an empty library
+        if: matrix.kind == 'ollama'
+        run: |
+          export BYTX_HOME="$RUNNER_TEMP/ollama-check"
+          echo "BYTX_HOME=$BYTX_HOME" >> "$GITHUB_ENV"
+          "$(uv tool dir)/bytx-transcribe/bin/python" scripts/seed_transcript.py
+      - name: With Ollama stopped, bytx run leaves it transcribed
+        if: matrix.kind == 'ollama'
+        run: |
+          sudo systemctl stop ollama
+          bytx run | tee run.log
+          grep -F "Ollama (optional) isn't running" run.log
+          bytx list --status transcribed | grep madeupvideo
+      - name: With Ollama running, bytx run indexes and summarizes it
+        if: matrix.kind == 'ollama'
+        run: |
+          sudo systemctl start ollama
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:11434/api/version
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          free -h
+          time bytx run | tee run.log
+          free -h
+          sudo journalctl -u ollama --no-pager | grep POST || true # how long each request took
+          grep -F "indexed=1 summarized=1 failed=0" run.log
+          bytx list --status summarized | grep madeupvideo
+          cat "$BYTX_HOME/data/videos/madeupvideo/summary.md"
+          grep -E "ছাদ|বাগান|টব" "$BYTX_HOME/data/videos/madeupvideo/summary.md" > /dev/null
+      - name: Search by meaning, and ask
+        if: matrix.kind == 'ollama'
+        run: |
+          # The words of this query are not the transcript's: it speaks of aphids and neem oil, around
+          # 07:00. The closing recap (10:00) names neem oil again, so it may rank above that part.
+          time bytx search "কীটপতঙ্গ তাড়ানোর ঘরোয়া পদ্ধতি" --semantic --limit 3 | tee search.log
+          grep -E " 0[67]:00  \(" search.log
+          time bytx ask "টমেটো গাছের জন্য কত ইঞ্চির টব লাগবে?" | tee ask.log
+          sed '/^Sources:/,$d' ask.log | grep -E "১২|12|বারো" > /dev/null
+          sed -n '/^Sources:/,$p' ask.log | grep -E "@ [0-9]{2}:[0-9]{2}" > /dev/null
+
+      - name: Transcribe a Bangla Facebook video (BBC News বাংলা, 7:12)
+        if: matrix.kind == 'walkthrough'
+        run: bytx add "https://www.facebook.com/watch/?v=212219056950214" --lang bn --run
+      - name: Transcribe an English Facebook video (gov.sg, 1:05)
+        if: matrix.kind == 'walkthrough'
+        run: bytx add "https://www.facebook.com/gov.sg/videos/10154383743583686/" --lang en --run
+      - name: Check the transcripts
+        if: matrix.kind == 'walkthrough'
+        shell: uv run --no-project --python 3.12 python {0}
+        run: |
+          import json, subprocess, sys
+          from pathlib import Path
+
+          sys.stdout.reconfigure(encoding="utf-8")
+          home = Path.home() / "bytx"
+          copies = home / "yt-transcribed-files"
+
+          def bytx(*args):
+              print("$ bytx", *args, flush=True)
+              done = subprocess.run(["bytx", *args], capture_output=True, text=True, encoding="utf-8")
+              assert done.returncode == 0, done.stdout + done.stderr
+              return done.stdout
+
+          def check(video, lang):
+              assert video in bytx("list", "--status", "transcribed")
+
+              shown = bytx("show", video).splitlines()
+              middle = len(shown) // 2
+              print(*shown[:12], "[...]", *shown[middle : middle + 12], "[...]", sep="\n")
+              print(bytx("quality", video))
+
+              folder = home / "data/videos" / video
+              for name in ("info.json", "transcript.txt", "transcript.srt", "transcript.vtt", "transcript.json"):
+                  size = (folder / name).stat().st_size
+                  print(f"{size:>8} {name}")
+                  assert size > 0
+              text = (folder / "transcript.txt").read_text(encoding="utf-8")
+              data = json.loads((folder / "transcript.json").read_text(encoding="utf-8"))
+              assert (data["source"], data["language"]) == ("asr", lang)
+              letters = [c for c in text if c.isalpha()]
+              bangla = sum("\u0980" <= c <= "\u09ff" for c in letters) / len(letters)
+              print(f"{len(text.split())} words, {bangla:.0%} Bangla script, model {data['asr_model']}")
+              assert len(text.split()) > 70 * data["duration"] / 60  # bytx's own floor for dropped speech
+              assert bangla > 0.9 if lang == "bn" else bangla < 0.1
+
+              word = max(text.split(), key=len)
+              hits = bytx("search", word)
+              print(hits[:600])
+              assert word in hits.replace("[", "").replace("]", "")  # the match is shown as [word]
+
+              bytx("export", video, "--format", "srt", "--output", "out.srt")
+              assert Path("out.srt").read_bytes() == (folder / "transcript.srt").read_bytes()
+              assert bytx("export", video).strip() == text.strip()
+
+              (marker,) = (m for m in copies.glob("*/*/.video_id") if m.read_text(encoding="utf-8") == video)
+              assert marker.with_name("transcript.txt").read_text(encoding="utf-8") == text
+              assert video in (copies / "INDEX.md").read_text(encoding="utf-8")
+              assert f"- id: {video}\n" in (home / "TRANSCRIBED_LEDGER.md").read_text(encoding="utf-8")
+
+          print(bytx("list"))
+          check("fb_212219056950214", "bn")
+          check("fb_10154383743583686", "en")
+          print((copies / "INDEX.md").read_text(encoding="utf-8"))
+          print((home / "TRANSCRIBED_LEDGER.md").read_text(encoding="utf-8"))
+
+      # YouTube refuses most cloud addresses. That is a blocked download, not a failure of bytx.
+      - name: Try a YouTube video (0:19)
+        if: matrix.kind == 'walkthrough'
+        shell: bash
+        run: |
+          bytx add "https://www.youtube.com/watch?v=jNQXAC9IVRw" --lang en --force-asr --run 2>&1 | tee youtube.log
+          if grep -q "not a bot" youtube.log; then
+            echo "::warning::YouTube blocked this runner's address (bot check); nothing was transcribed from YouTube"
+          else
+            bytx list --status transcribed | grep jNQXAC9IVRw
+            bytx show jNQXAC9IVRw
+          fi

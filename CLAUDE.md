@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `bytx` is a local, free/open-source CLI that transcribes Bangla and English YouTube/Facebook videos (faster-whisper) into a searchable, askable library (SQLite FTS5 + Ollama). README.md is detailed and accurate; read it for user-facing behavior, config semantics and the measured rationale behind design choices.
 
-Distribution roadmap and settled decisions: `docs/PRD-distribution.md`. Read it before changing install, config/data paths, models, dependencies or the UI. Task breakdown (pick the next unchecked task there): `docs/PLAN-distribution.md`.
+Distribution roadmap and settled decisions: `docs/PRD-distribution.md`. Read it before changing install, config/data paths, models, dependencies or the UI. Task breakdown (pick the next unchecked task there; its Status table is the tracker): `docs/PLAN-distribution.md`. Dated log of manual checks, measurements and decisions (append to it): `docs/LOG-distribution.md`. The proposed code-switched speech milestone is specified in PRD §12 and broken down in `docs/PLAN-bilingual-transcription.md`; it is not implemented or accuracy-validated. Do not present proposed flags as available.
 
 ## Commands
 
@@ -28,11 +28,11 @@ When asked to transcribe new videos (e.g. those in `urls.txt`), follow `docs/SOP
 
 ## Architecture
 
-**Pipeline** (`pipeline.py`): each video moves through a status ladder `queued -> transcribed -> indexed -> summarized` (or `failed`). Every stage re-queries its input status, so `bytx run` is resumable and idempotent. Stage 1 (faster-whisper on GPU) unloads its model before stages 2/3 (embeddings, summaries) use Ollama, so the two never share VRAM.
+**Pipeline** (`pipeline.py`): each video moves through a status ladder `queued -> transcribed -> indexed -> summarized` (or `failed`). Every stage re-queries its input status, so `bytx run` is resumable and idempotent. Stage 1 (faster-whisper on CPU or GPU) unloads its model before stages 2/3 (embeddings, summaries) use Ollama, so the two never share VRAM on a GPU install.
 
 **Language is an explicit, recorded decision.** Each video has `bn` or `en` (`videos.language`), set by `bytx add --lang` (default `asr.default_language`) and used to pick the ASR model (`[asr.language_models]`) and which uploader subtitles are acceptable. Never introduce Whisper per-chunk language ID or YouTube's language metadata: both mislabel Bangla-with-English-words as English/Hindi. `--lang auto` queues with no language and `langdetect.py` decides at run time by counting Bangla function words in a sample transcribed with the Bangla model. `TranscriberPool` holds one model at a time and `run` groups the queue by language so each model loads once.
 
-**Custom segmentation in `transcribe.py`**: Whisper truncates at 224 tokens per 30 s window (Bengali ~0.7 tokens/char), so `Transcriber.transcribe()` does its own Silero-VAD clipping (`max_clip_seconds`, per-model override), decodes each clip separately, and re-splits any clip near the token cap. Segments are clip-sized with real start/end times because the Bangla model doesn't emit timestamp tokens (`without_timestamps = true`). Do not re-enable `repetition_penalty` / `no_repeat_ngram_size` (forces a much slower decode path); `collapse_repeated_ngrams()` handles repeats instead.
+**Custom segmentation in `transcribe.py`**: `Transcriber.transcribe()` does its own Silero-VAD clipping (`max_clip_seconds`, per-model override), decodes each clip separately, and re-splits a clip when its cleaned output nears the current 224-token heuristic. This heuristic is not a verified universal decoder hard limit; §12 proposes measuring raw generation saturation separately. Segments are clip-sized with real start/end times because the Bangla model doesn't reliably emit timestamps (`without_timestamps = true`). Do not re-enable `repetition_penalty` / `no_repeat_ngram_size` casually (a much slower decode path); `collapse_repeated_ngrams()` handles repeats instead.
 
 **Raw ASR text is never modified.** `glossary.py` produces a separate `transcript.clean.txt` (find/replace of known mis-hearings) and primes the decoder for languages in `asr.glossary_prompt_languages`. `quality.py` computes flags (words/min, gaps, low `avg_logprob`/`no_speech_prob`) from stored segments; `compare.py` cross-checks against YouTube auto-captions. `pipeline.reexport` rebuilds all derived files from the DB.
 

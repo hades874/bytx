@@ -390,7 +390,8 @@ def search_fts(
     sql = """
         SELECT v.id AS video_id, v.title AS title, v.channel AS channel,
                s.start_s AS start_s, s.end_s AS end_s, s.text AS text,
-               snippet(segments_fts, 0, '[', ']', ' ... ', 10) AS snippet
+               -- a trigram token is one character, so 64 (SQLite's maximum) is about ten words
+               snippet(segments_fts, 0, '[', ']', ' ... ', 64) AS snippet
         FROM segments_fts
         JOIN segments s ON s.id = segments_fts.rowid
         JOIN videos v ON v.id = s.video_id
@@ -403,7 +404,11 @@ def search_fts(
     sql += " ORDER BY rank LIMIT ?"
     params.append(limit)
 
-    rows = conn.execute(sql, params).fetchall()
+    try:
+        rows = conn.execute(sql, params).fetchall()
+    except sqlite3.OperationalError:  # punctuation, as in "wi-fi", is FTS5 syntax: take the words literally
+        params[0] = " ".join('"' + word.replace('"', '""') + '"' for word in query.split())
+        rows = conn.execute(sql, params).fetchall()
     return [
         SearchHit(
             video_id=r["video_id"], title=r["title"], channel=r["channel"],

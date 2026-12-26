@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 from typer.testing import CliRunner
+from yt_dlp.utils import DownloadError
 
-from bytx import cli, fetch, store
+from bytx import cli, fetch, rag, store
 
 runner = CliRunner()
 
@@ -150,6 +153,24 @@ def test_show_prints_the_language_in_brackets(config_path, tmp_path):
     result = runner.invoke(cli.app, ["show", "en1", "--config", config_path])
     assert result.exit_code == 0, result.output
     assert "[en]" in result.output  # not swallowed as Rich markup
+
+
+def test_bracketed_titles_and_text_are_not_eaten_by_rich_markup(config_path, tmp_path, monkeypatch):
+    conn = db(tmp_path)
+    store.upsert_video(conn, store.Video(id="v1", url="u", title="[live] soup", language="en", status="indexed"))
+    store.replace_segments(conn, "v1", [store.Segment(idx=0, start_s=0, end_s=5, text="[music] hello")])
+    conn.close()
+    hit = rag.SemanticHit("v1", "soup in ten minutes", None, 83.0, 90.0, "hello", 0.9)
+    monkeypatch.setattr(cli, "_ollama_client", lambda cfg: contextlib.nullcontext())
+    monkeypatch.setattr(rag, "ask", lambda *a, **k: ("Boil it [soup in ten minutes @ 01:23]", [hit]))
+
+    show = runner.invoke(cli.app, ["show", "v1", "--config", config_path]).output
+    search = runner.invoke(cli.app, ["search", "hello", "--config", config_path]).output
+    ask = runner.invoke(cli.app, ["ask", "how?", "--config", config_path]).output
+
+    assert "[live] soup" in show and "[music] hello" in show
+    assert "[live] soup" in search
+    assert ask.count("[soup in ten minutes @ 01:23]") == 2  # in the answer and in the sources
 
 
 # --- config errors keep their bracketed text -------------------------------------------
@@ -372,25 +393,26 @@ class _NvidiaSmi:
 
 def test_doctor_suggests_the_gpu_version_for_an_unused_nvidia_gpu(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
-    monkeypatch.setattr(cli, "_gpu_extra_installed", lambda: False)
+    monkeypatch.setattr(cli, "gpu_extra_installed", lambda: False)
     monkeypatch.setattr(cli.shutil, "which", lambda tool: f"/bin/{tool}")
     monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: _NvidiaSmi())
     output = " ".join(runner.invoke(cli.app, ["doctor", "--config", config_path]).output.split())
-    assert "RTX 4070" in output and 'uv tool install --reinstall --python 3.12 "bytx[gpu]"' in output
+    assert "RTX 4070" in output and 'uv tool install --reinstall --python 3.12 "bytx-transcribe[gpu]"' in output
 
 
 def test_doctor_gives_no_gpu_tip_when_the_gpu_version_is_installed(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
-    monkeypatch.setattr(cli, "_gpu_extra_installed", lambda: True)
+    monkeypatch.setattr(cli, "gpu_extra_installed", lambda: True)
     monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: _NvidiaSmi())
     result = runner.invoke(cli.app, ["doctor", "--config", config_path])
-    assert "bytx[gpu]" not in result.output
+    assert "bytx-transcribe[gpu]" not in result.output
 
 
 def test_doctor_shows_the_data_folder_and_whether_settings_exist(config_path, monkeypatch):
     monkeypatch.setattr(cli, "OllamaClient", _NoOllama)
     with_file = runner.invoke(cli.app, ["doctor", "--config", config_path]).output
-    defaults = runner.invoke(cli.app, ["doctor"]).output  # BYTX_HOME has no config.toml
+    # BYTX_HOME has no config.toml; a long path wraps the line, so join the words again.
+    defaults = " ".join(runner.invoke(cli.app, ["doctor"]).output.split())
     assert "Data folder:" in with_file and "using the defaults" not in with_file
     assert "using the defaults" in defaults
 
@@ -401,6 +423,16 @@ def test_bench_clip_without_ffmpeg_stops_before_downloading(config_path, monkeyp
     result = runner.invoke(cli.app, ["bench", URL, "--clip", "00:00-00:10", "--config", config_path])
     assert result.exit_code == 1
     assert "needs ffmpeg" in result.output
+
+
+def test_bench_reports_a_failed_download_without_a_traceback(config_path, monkeypatch):
+    def refuse(*a):
+        raise DownloadError("ERROR: [youtube] abc: Sign in to confirm")
+
+    monkeypatch.setattr(fetch, "download_audio", refuse)
+    result = runner.invoke(cli.app, ["bench", URL, "--config", config_path])
+    assert result.exit_code == 1
+    assert "[youtube] abc: Sign in to confirm" in result.output
 
 
 # --- quality / reexport / compare ----------------------------------------------------------
@@ -674,6 +706,13 @@ def test_doctor_passes_without_ollama(config_path, tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "WARN" in result.output and "Ollama not reachable" in result.output
+
+
+def test_status_shows_all_of_a_failed_videos_error(config_path, tmp_path):
+    error = "ERROR: [youtube] aaaaaaaaaaa: Private video"  # rich would read "[youtube]" as a style tag
+    store.upsert_video(db(tmp_path), store.Video(id="aaaaaaaaaaa", url=URL, status="failed", error=error))
+    result = runner.invoke(cli.app, ["status", "--config", config_path])
+    assert "[youtube]" in result.output and "Private video" in result.output
 
 
 # --- remove -----------------------------------------------------------------------------

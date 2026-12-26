@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import importlib.util
 import logging
 import os
 import shutil
@@ -19,7 +18,7 @@ from rich.table import Table
 from . import compare as compare_module
 from . import export, fetch, langs, models, pipeline, platforms, quality, rag, store
 from .config import DEFAULT_CONFIG_FILENAME, Config, load_config
-from .cuda_dll import ensure_cuda_dll_paths
+from .cuda_dll import ensure_cuda_dll_paths, gpu_extra_installed
 from .llm import OllamaClient, OllamaError
 from .textio import configure_utf8_io
 
@@ -109,13 +108,6 @@ def _deno_path() -> str | None:
     return str(bundled) if bundled.is_file() else shutil.which("deno")
 
 
-def _gpu_extra_installed() -> bool:
-    try:
-        return importlib.util.find_spec("nvidia.cublas") is not None
-    except ModuleNotFoundError:  # no `nvidia` package at all
-        return False
-
-
 def _nvidia_gpu() -> str | None:
     """The first NVIDIA GPU nvidia-smi lists, if any."""
     if shutil.which("nvidia-smi") is None:
@@ -152,12 +144,12 @@ def doctor(config: str | None = _config_option) -> None:
         )
         ok = False
 
-    gpu_extra = _gpu_extra_installed()
+    gpu_extra = gpu_extra_installed()
     if not gpu_extra and (gpu := _nvidia_gpu()):
         console.print(
             f"[yellow]TIP[/yellow]  {escape(gpu)} found, but this bytx runs on the CPU. For much faster "
             "transcription install the GPU version: "
-            + escape('uv tool install --reinstall --python 3.12 "bytx[gpu]"')
+            + escape('uv tool install --reinstall --python 3.12 "bytx-transcribe[gpu]"')
         )
 
     from .transcribe import ModelLoadError, Transcriber
@@ -188,7 +180,7 @@ def doctor(config: str | None = _config_option) -> None:
             if gpu_extra and cfg.asr.device != "cpu" and (device, compute_type) != wanted:
                 console.print(
                     f"  [yellow]note:[/yellow] fell back from cuda/{cfg.asr.compute_type} "
-                    f"(see logs with -v for why)"
+                    f"(the warning above says why)"
                 )
             t.unload()
         except ModelLoadError as exc:
@@ -368,7 +360,7 @@ def status(config: str | None = _config_option) -> None:
     if failed:
         console.print("\n[bold red]Failed videos:[/bold red]")
         for v in failed:
-            console.print(f"  {v.id}  {v.title or v.url}  [red]{v.error}[/red]")
+            console.print(f"  {v.id}  {escape(v.title or v.url)}  [red]{escape(v.error or "")}[/red]")
 
 
 @app.command(name="list")
@@ -402,8 +394,8 @@ def list_videos_cmd(
     table.add_column("Duration", justify="right", no_wrap=True)
     for v in videos:
         table.add_row(
-            v.id, (v.title or "")[:60], v.channel or "", v.language or "", v.platform, v.status,
-            _fmt_hms(v.duration) if v.duration else "",
+            v.id, escape((v.title or "")[:60]), escape(v.channel or ""), v.language or "", v.platform,
+            v.status, _fmt_hms(v.duration) if v.duration else "",
         )
     console.print(table)
 
@@ -419,9 +411,9 @@ def show(video_id: str, config: str | None = _config_option) -> None:
         raise typer.Exit(1)
     segments = store.get_segments(conn, video_id)
     lang_label = f"  {escape(f'[{video.language}]')}" if video.language else ""
-    console.print(f"[bold]{video.title or video.id}[/bold]{lang_label}  ({video.url})")
+    console.print(f"[bold]{escape(video.title or video.id)}[/bold]{lang_label}  ({video.url})")
     for s in segments:
-        console.print(f"[dim]{_fmt_hms(s.start_s)}[/dim]  {s.text}")
+        console.print(f"[dim]{_fmt_hms(s.start_s)}[/dim]  {escape(s.text)}")
 
 
 @app.command(name="export")
@@ -474,7 +466,7 @@ def search(
             raise typer.Exit(1) from exc
         for hit in hits:
             link = platforms.timestamp_url(hit.video_id, hit.start_s)
-            title = hit.title or hit.video_id
+            title = escape(hit.title or hit.video_id)
             console.print(f"[bold]{title}[/bold]  {_fmt_hms(hit.start_s)}  ({hit.score:.2f})")
             console.print(f"  {escape(hit.text[:200])}")
             console.print(f"  [dim]{link}[/dim]\n")
@@ -486,7 +478,7 @@ def search(
             raise typer.Exit(1) from exc
         for hit in hits:
             link = platforms.timestamp_url(hit.video_id, hit.start_s)
-            console.print(f"[bold]{hit.title or hit.video_id}[/bold]  {_fmt_hms(hit.start_s)}")
+            console.print(f"[bold]{escape(hit.title or hit.video_id)}[/bold]  {_fmt_hms(hit.start_s)}")
             console.print(f"  {escape(hit.snippet)}")  # FTS marks the match as [word]
             console.print(f"  [dim]{link}[/dim]\n")
 
@@ -507,11 +499,11 @@ def ask(
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
 
-    console.print(answer)
+    console.print(escape(answer))
     if hits:
         console.print("\n[dim]Sources:[/dim]")
         for hit in hits:
-            console.print(f"  [dim]{rag.format_citation(hit)}[/dim]")
+            console.print(f"  [dim]{escape(rag.format_citation(hit))}[/dim]")
 
 
 @app.command()
@@ -811,6 +803,8 @@ def bench(
     config: str | None = _config_option,
 ) -> None:
     """Compare ASR models on a clip from a real video."""
+    from yt_dlp.utils import DownloadError
+
     from . import bench as bench_module
 
     language = _parse_lang(lang)
@@ -819,9 +813,13 @@ def bench(
         raise typer.Exit(1)
     cfg = _load(config)
     model_keys = models.split(",") if models else [cfg.asr.model]
-    bench_module.run_bench(
-        cfg, url, model_keys, clip=clip, ref_path=ref, console=console, language=language
-    )
+    try:
+        bench_module.run_bench(
+            cfg, url, model_keys, clip=clip, ref_path=ref, console=console, language=language
+        )
+    except DownloadError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(1) from exc
 
 
 def main() -> None:
