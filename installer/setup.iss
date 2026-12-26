@@ -14,10 +14,10 @@ PrivilegesRequired=lowest
 ; folder link uv puts in front of its Python ("os error 448") for everyone but administrators. It
 ; guards elevated installers; this one has no extra rights to misuse.
 RedirectionGuard=no
-; bytx's speech libraries exist only for x64. Without 64-bit mode Windows would also start the
-; 32-bit PowerShell, which can't see nvidia-smi.
-ArchitecturesAllowed=x64os
-ArchitecturesInstallIn64BitMode=x64os
+; There is no 32-bit bytx. Without 64-bit mode Windows would start the 32-bit PowerShell, which
+; can't see nvidia-smi.
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 ; uv owns the installed files, so there is no folder to choose and nothing here to uninstall.
 CreateAppDir=no
 Uninstallable=no
@@ -56,7 +56,7 @@ bn.ButtonCancel=বাতিল
 bn.ButtonFinish=শেষ করুন
 bn.ExitSetupTitle=ইনস্টল বন্ধ করবেন?
 bn.ExitSetupMessage=ইনস্টল এখনো শেষ হয়নি। পরে bytx-setup.exe আবার চালিয়ে শেষ করতে পারবেন।%n%nএখন বন্ধ করবেন?
-bn.OnlyOnTheseArchitectures=এই কম্পিউটারে bytx চলবে না। ৬৪-বিট (x64) উইন্ডোজ লাগবে।
+bn.OnlyOnTheseArchitectures=এই কম্পিউটারে bytx চলবে না। ৬৪-বিট উইন্ডোজ লাগবে।
 bn.WizardSelectTasks=bytx ইনস্টল
 en.WizardSelectTasks=Install bytx
 bn.SelectTasksDesc=ইউটিউব আর ফেসবুক ভিডিওর কথা লেখায় রূপান্তর করুন, নিজের কম্পিউটারেই।

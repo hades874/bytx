@@ -54,8 +54,9 @@ try {
             Update-Path
         }
         # `ollama list` starts Ollama if needed. `bytx setup` skips the Q&A models while it isn't answering.
+        # Don't pipe it: the server it starts would hold the pipe open and this script would never end.
         foreach ($try in 1..12) {
-            ollama list | Out-Null
+            ollama list
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep 5
         }

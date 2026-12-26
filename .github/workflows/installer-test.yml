@@ -26,8 +26,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [user-ascii, user-bangla]
-    runs-on: windows-latest
+        include:
+          - { case: ui, os: windows-latest }
+          - { case: ollama, os: windows-latest }
+          - { case: user-ascii, os: windows-11-arm }
+          - { case: e2e, os: windows-11-arm }
+          - { case: user-bangla, os: windows-latest }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/download-artifact@v4
@@ -36,4 +41,4 @@ jobs:
         run: C:\t\test.ps1 ${{ matrix.case }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'logs-${{ matrix.case }}', path: 'C:\t\logs', if-no-files-found: ignore }
+        with: { name: 'logs-${{ matrix.case }}-${{ matrix.os }}', path: 'C:\t\logs', if-no-files-found: ignore }

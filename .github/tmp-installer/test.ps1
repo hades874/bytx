@@ -175,7 +175,7 @@ switch ($Case) {
         Remove-Item "$env:TEMP\bytx-install.log"
         $p = Start-Process C:\t\bytx-setup.exe "/PACKAGE=$v0" -PassThru; $null = $p.Handle
         Push-Button 'ঠিক আছে'; Push-Button 'ইনস্টল করুন'
-        Start-Sleep 25; Save-Screen 5-working; [void](New-Object -ComObject WScript.Shell).AppActivate('bytx ইনস্টল'); Start-Sleep 2; Save-Screen 6-working
+        Start-Sleep 25; Save-Screen 5-working; $w = Add-Type -PassThru -Name W -Namespace T -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);'; $h = $w::FindWindow('TWizardForm', 'bytx ইনস্টল'); "wizard window $h"; [void]$w::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 3); Start-Sleep 2; Save-Screen 6-working
         Wait-Log 'bytx is installed'; Start-Sleep 5; Save-Screen 7-finished
         Push-Button 'শেষ করুন'; Start-Sleep 3; Save-Screen 8-opened; [void]$p.WaitForExit(20000); "exit $($p.ExitCode)"; Assert ($p.ExitCode -eq 0) 'exits 0'
         # English.
