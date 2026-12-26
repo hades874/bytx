@@ -95,7 +95,7 @@ tells you if the CPU-only install is missing an available NVIDIA GPU.
   back to the CPU with a `libcublas`/`libcudnn` error, point the loader at the
   CUDA libraries the `gpu` extra installed:
   ```
-  BYTX_PY="$(uv tool dir)/bytx/bin/python"
+  BYTX_PY="$(uv tool dir)/bytx-transcribe/bin/python"
   export LD_LIBRARY_PATH="$("$BYTX_PY" -c 'import os, nvidia.cublas.lib, nvidia.cudnn.lib; print(os.path.dirname(nvidia.cublas.lib.__file__) + ":" + os.path.dirname(nvidia.cudnn.lib.__file__))')"
   ```
 
